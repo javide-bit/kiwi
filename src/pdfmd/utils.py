@@ -21,8 +21,22 @@ except ImportError:
     HAS_PIL = False
 
 
+def tesseract_embebido() -> Optional[str]:
+    """Carpeta del Tesseract empaquetado dentro del .exe de KIWI (PyInstaller), o None."""
+    import sys
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        carpeta = os.path.join(base, "tesseract")
+        if os.path.isfile(os.path.join(carpeta, "tesseract.exe")):
+            return carpeta
+    return None
+
+
 def find_tesseract_binary() -> Optional[str]:
-    """Busca el ejecutable tesseract en el PATH o en ubicaciones estándar de Windows."""
+    """Busca el ejecutable tesseract: primero el embebido en el .exe, luego PATH y rutas estándar de Windows."""
+    embebido = tesseract_embebido()
+    if embebido:
+        return os.path.join(embebido, "tesseract.exe")
     found = shutil.which("tesseract")
     if found:
         return found
@@ -101,7 +115,11 @@ def buscar_mejor_tessdata() -> Optional[str]:
     """
     Localiza la carpeta tessdata más completa disponible en el sistema, incluyendo
     carpetas virtualizadas de paquetes MSIX en Windows (%LOCALAPPDATA%\\Packages\\*\\LocalCache\\Local\\tessdata).
+    En el .exe autocontenido manda siempre el tessdata embebido (no depende de lo instalado en el equipo).
     """
+    embebido = tesseract_embebido()
+    if embebido:
+        return os.path.join(embebido, "tessdata")
     candidatos: List[str] = []
     actual = os.environ.get("TESSDATA_PREFIX", "").strip()
     if actual:
@@ -174,7 +192,7 @@ def preparar_entorno_ocr() -> None:
     mejor = buscar_mejor_tessdata()
     if mejor:
         punt_mejor = _evaluar_tessdata_dir(mejor)
-        if punt_mejor > punt_actual:
+        if tesseract_embebido() or punt_mejor > punt_actual:
             os.environ["TESSDATA_PREFIX"] = mejor
             _IDIOMAS_CACHE = None
 
@@ -422,6 +440,10 @@ def diagnosticar_entorno_ocr(idiomas=("spa", "eng", "fra")) -> Dict[str, object]
 def chequear_dependencias_ocr(idiomas=("spa", "fra")) -> list:
     """Lista de avisos legibles sobre lo que falta para el OCR (vacia si todo esta)."""
     preparar_entorno_ocr()
+    embebido = bool(tesseract_embebido())
+    if embebido:
+        # .exe autocontenido: OCR solo en español y sin ocrmypdf (no se empaqueta a propósito)
+        idiomas = ("spa",)
     avisos = []
     try:
         import pymupdf as _fitz  # noqa: F401
@@ -444,7 +466,7 @@ def chequear_dependencias_ocr(idiomas=("spa", "fra")) -> list:
                 f"Faltan idiomas de Tesseract ({', '.join(faltan)}) en tessdata "
                 f"(TESSDATA_PREFIX={tessdata_dir or 'sin definir'})."
             )
-        if tessdata_dir and os.path.isdir(tessdata_dir):
+        if tessdata_dir and os.path.isdir(tessdata_dir) and not embebido:
             hocr_path = os.path.join(tessdata_dir, "configs", "hocr")
             if not os.path.isfile(hocr_path):
                 avisos.append(
@@ -453,7 +475,9 @@ def chequear_dependencias_ocr(idiomas=("spa", "fra")) -> list:
                     "de C:\\Program Files\\Tesseract-OCR\\tessdata, ocrmypdf fallará con "
                     "'read_params_file: Can't open hocr'."
                 )
-    if not is_ocrmypdf_available():
+    if embebido:
+        pass
+    elif not is_ocrmypdf_available():
         avisos.append("ocrmypdf no está instalado: no habrá reintento con OCR de documento completo.")
     elif not find_ghostscript_binary():
         avisos.append("Ghostscript (gswin64c) no está en el PATH: ocrmypdf fallará.")

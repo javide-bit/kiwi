@@ -1,7 +1,7 @@
 # 🥝 KIWI — Suite Inteligente de PDFs y Conversión a Markdown
 
 <p align="center">
-  <img src="assets/kiwi_logo.png" alt="KIWI Mascot" width="180"/>
+  <img src="src/assets/kiwi_logo.png" alt="KIWI Mascot" width="180"/>
 </p>
 
 **KIWI** es una herramienta integral y 100% local (sin dependencias en la nube ni envío de datos a servidores) diseñada para:
@@ -80,7 +80,7 @@ Módulo hermano de `pdfmd`: comparte con él el modelo de bloques y el renderiza
 ### Interfaz Visual (GUI)
 Haz **doble clic en `KIWI.bat`** o ejecuta:
 ```bash
-python kiwi_app.py
+python src/kiwi_app.py
 ```
 
 La interfaz incluye características visuales y operativas avanzadas:
@@ -102,19 +102,19 @@ Las rutas y las opciones marcadas se recuerdan entre sesiones en `~/.kiwi_config
 
 #### 0. Conversión de una página web a Markdown:
 ```bash
-python kiwi_app.py web https://ejemplo.com/articulo -o articulo.md --export-images
+python src/kiwi_app.py web https://ejemplo.com/articulo -o articulo.md --export-images
 ```
 El mismo conversor está disponible como módulo suelto, con idénticas opciones:
 ```bash
-python -m htmlmd.cli https://ejemplo.com/articulo -o articulo.md --export-images
+python -m htmlmd.cli   # desde src/ https://ejemplo.com/articulo -o articulo.md --export-images
 ```
 Un `.html` ya guardado, declarando su procedencia real:
 ```bash
-python kiwi_app.py web pagina_guardada.html -o pagina.md --url https://ejemplo.com/articulo
+python src/kiwi_app.py web pagina_guardada.html -o pagina.md --url https://ejemplo.com/articulo
 ```
 Lote a partir de un fichero con una URL por línea (admite comentarios con `#`):
 ```bash
-python kiwi_app.py web --lista urls.txt -o salida/ --pausa 2
+python src/kiwi_app.py web --lista urls.txt -o salida/ --pausa 2
 ```
 La lista admite también `.html` ya guardados con su procedencia, sin volver a
 descargarlos: `ruta.html ; https://url-original` o `https://url-original | ruta.html`
@@ -128,15 +128,15 @@ Opciones: `--no-frontmatter`, `--no-tables`, `--no-links`, `--no-code-blocks`,
 
 #### 1. Conversión de PDF a Markdown:
 ```bash
-python kiwi_app.py convert documento.pdf -o documento.md --export-images
+python src/kiwi_app.py convert documento.pdf -o documento.md --export-images
 ```
 O con el modo visualmente limpio (sin comentarios `<!-- p.N -->`, sin saltos `---`, frontmatter minimalista y párrafos unidos):
 ```bash
-python kiwi_app.py convert documento.pdf -o documento.md --modo-limpio
+python src/kiwi_app.py convert documento.pdf -o documento.md --modo-limpio
 ```
 O usando el CLI de `pdfmd`:
 ```bash
-python -m pdfmd.cli documento.pdf -o documento.md --modo-limpio
+python -m pdfmd.cli   # desde src/ documento.pdf -o documento.md --modo-limpio
 ```
 
 Opciones de conversión: `--ocr-mode {off,auto,tesseract,ocrmypdf}` (por defecto `auto`), `--ocr-lang` (por defecto `spa+eng`),
@@ -155,7 +155,7 @@ frontmatter completo y reanudación; se guarda en la configuración.
 #### Conversión por lotes
 
 ```bash
-python kiwi_app.py convert "C:\corpus\POR PROCESAR" --lote "C:\corpus\markdown"
+python src/kiwi_app.py convert "C:\corpus\POR PROCESAR" --lote "C:\corpus\markdown"
 ```
 
 También desde el ejecutable, sin Python instalado:
@@ -215,11 +215,11 @@ pierden**: van a un apartado `## Notas sin ancla` al final.
 
 #### 2. Recolección de PDFs:
 ```bash
-python kiwi_app.py collect "C:\origen" "C:\destino" --simulacro
+python src/kiwi_app.py collect "C:\origen" "C:\destino" --simulacro
 ```
 O con el script tradicional (el subcomando `collect` es opcional):
 ```bash
-python recolector_pdf.py "C:\origen" "C:\destino" --simulacro
+python src/recolector_pdf.py "C:\origen" "C:\destino" --simulacro
 ```
 
 Opciones de recolección: `--simulacro`, `--sin-dedup`, `--replicar`,
@@ -233,28 +233,32 @@ Opciones de recolección: `--simulacro`, `--sin-dedup`, `--replicar`,
 
 ## 🏗️ Compilación a ejecutable
 
-Doble clic en **`build_exe.bat`** (o `python -m PyInstaller` con los mismos parámetros)
-genera en `dist/`:
+Doble clic en **`compilar_exe.bat`** (o `python tools/build_exe.py`) genera en `deploy/v<versión>/`:
 
 | Ejecutable | Uso | Consola |
 |---|---|---|
 | `KIWI.exe` | Interfaz gráfica, para repartir a usuarios finales | No |
-| `KIWI-cli.exe` | Mismos subcomandos `convert` / `collect` que el script | Sí |
+| `KIWI-cli.exe` | Mismos subcomandos `convert` / `web` / `collect` que el script | Sí |
 
-Ambos son autocontenidos (~61 MB): incluyen Python, PyMuPDF, Pillow, Tkinter y los
-recursos gráficos, por lo que **no requieren Python instalado** en el equipo destino.
-El primer arranque de cada sesión tarda unos segundos porque el formato *onefile* se
+Ambos son **autocontenidos** (~118 MB, un único archivo cada uno): incluyen Python, PyMuPDF,
+Pillow, Tkinter, ttkbootstrap, tkinterdnd2, los logos y un **Tesseract OCR mínimo con
+español** (`vendor/tessdata/spa.traineddata`). No requieren nada instalado en el equipo
+destino: se copian a un USB y se ejecutan. La configuración (`kiwi_config.json`) se guarda
+junto al `.exe`. El primer arranque tarda unos segundos porque el formato *onefile* se
 descomprime en una carpeta temporal.
 
-> El OCR sigue siendo externo: si el equipo destino no tiene Tesseract u OCRmyPDF
-> instalados, KIWI avisa y convierte sin OCR.
+> La única función que usa la red es la descarga de páginas por URL del conversor web,
+> y solo cuando el usuario pega una URL. Convertir un `.html` guardado es offline.
+>
+> Compilar requiere Tesseract instalado en la máquina de compilación
+> (`C:\Program Files\Tesseract-OCR`): el script copia `tesseract.exe` y solo las DLL que necesita.
 
 ---
 
 ## 🧪 Pruebas
 
 ```bash
-python run_tests.py
+python tests/run_tests.py
 ```
 
 - `test_kiwi.py` — motor de recolección: simulacro, copia real e idempotencia.
@@ -287,46 +291,19 @@ y continúa la conversión sin OCR.
 
 ```
 kiwi/
-├── assets/
-│   ├── kiwi_logo.png         # Logotipo oficial de la mascota KIWI
-│   └── kiwi_logo.ico         # Icono para ventanas y accesos directos
-├── pdfmd/                    # Motor de conversión PDF -> Markdown
-│   ├── __init__.py
-│   ├── models.py             # Dataclasses del documento y opciones
-│   ├── utils.py              # OCR, imágenes, slug, hash y ligaduras
-│   ├── extract.py            # Extracción con PyMuPDF, tablas nativas y OCR
-│   ├── footnotes.py          # Notas al pie -> sintaxis Markdown nativa
-│   ├── batch.py              # Lote reanudable por hash y manifiesto TSV
-│   ├── transform.py          # Títulos, listas, cabeceras/pies y defragmentación
-│   ├── tables.py             # Detección heurística de tablas
-│   ├── equations.py          # Unicode matemático -> LaTeX
-│   ├── render.py             # Renderizado Markdown, frontmatter y assets
-│   ├── pipeline.py           # Orquestación del proceso completo
-│   └── cli.py                # CLI del motor de conversión
-├── htmlmd/                   # Conversor web -> Markdown (solo biblioteca estándar)
-│   ├── fetch.py              # Descarga o lectura de disco del HTML
-│   ├── dom.py                # Árbol DOM mínimo sobre html.parser
-│   ├── boilerplate.py        # Poda de menús, pies y avisos
-│   ├── extract.py            # HTML -> modelo de bloques de pdfmd
-│   ├── render.py             # Frontmatter de procedencia web
-│   ├── batch.py              # Lote reanudable, secciones e INDEX.md
-│   ├── pipeline.py           # Orquestación del proceso
-│   └── cli.py                # CLI del conversor web
-├── kiwi_app.py               # Aplicación principal con interfaz de pestañas
-├── recolector_pdf.py         # Compatibilidad CLI del recolector
-├── KIWI.bat                  # Lanzador gráfico
-├── build_exe.bat             # Compilación de KIWI.exe y KIWI-cli.exe
-├── dist/                     # Ejecutables generados (no versionado)
-├── run_tests.py              # Ejecutor de la batería de pruebas
-├── test_kiwi.py              # Pruebas del recolector
-├── test_pdfmd.py             # Pruebas del pipeline de conversión
-├── test_unidades.py          # Pruebas unitarias de heurísticas
-├── test_notas.py             # Pruebas de notas al pie y citabilidad
-├── test_mejoras.py           # Pruebas de las mejoras de conversión
-├── test_htmlmd.py            # Pruebas del conversor web
-├── test_integracion_web.py   # Pruebas de integración del conversor web
-├── test_modo_limpio.py       # Pruebas del modo visualmente limpio
-├── test_mejoras_v2.py        # Pruebas de las 6 nuevas mejoras v2
+├── src/                      # Código fuente (lo único que se edita)
+│   ├── kiwi_app.py           # Aplicación principal con interfaz de pestañas
+│   ├── recolector_pdf.py     # Compatibilidad CLI del recolector
+│   ├── pdfmd/                # Motor de conversión PDF -> Markdown
+│   ├── htmlmd/               # Conversor web -> Markdown (solo biblioteca estándar)
+│   └── assets/               # Logotipo e icono (se empaquetan en el .exe)
+├── tests/                    # run_tests.py y las suites test_*.py
+├── tools/build_exe.py        # Compilación de KIWI.exe y KIWI-cli.exe
+├── vendor/tessdata/          # Idioma español de Tesseract para el OCR embebido
+├── deploy/vX.Y/              # Ejecutables generados (no versionado; no editar a mano)
+├── KIWI.bat                  # Lanzador gráfico (Python del sistema o .venv)
+├── recolectar_pdf.bat        # Lanzador por consola del recolector
+├── compilar_exe.bat          # Genera los ejecutables portables
 ├── requirements.txt          # Dependencias
 ├── LICENSE                   # Licencia MIT
 └── README.md                 # Documentación

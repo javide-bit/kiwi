@@ -9,32 +9,32 @@ cd /d "%~dp0"
 
 REM 0. Intenta primero con el entorno virtual del proyecto (.venv)
 if exist "%~dp0.venv\Scripts\pythonw.exe" (
-    start "" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0kiwi_app.py"
+    start "" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0src\kiwi_app.py"
     exit /b 0
 )
 if exist "%~dp0.venv\Scripts\python.exe" (
-    start "" "%~dp0.venv\Scripts\python.exe" "%~dp0kiwi_app.py"
+    start "" "%~dp0.venv\Scripts\python.exe" "%~dp0src\kiwi_app.py"
     exit /b 0
 )
 
 REM 1. Intenta con pythonw (para abrir directamente la ventana limpia sin consola)
 where pythonw >nul 2>nul
 if %errorlevel% equ 0 (
-    start "" pythonw kiwi_app.py
+    start "" pythonw src\kiwi_app.py
     exit /b 0
 )
 
 REM 2. Intenta con python
 where python >nul 2>nul
 if %errorlevel% equ 0 (
-    start "" python kiwi_app.py
+    start "" python src\kiwi_app.py
     exit /b 0
 )
 
 REM 3. Intenta con el lanzador estándar 'py'
 where py >nul 2>nul
 if %errorlevel% equ 0 (
-    start "" py -3 kiwi_app.py
+    start "" py -3 src\kiwi_app.py
     exit /b 0
 )
 

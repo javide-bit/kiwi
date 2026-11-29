@@ -1,6 +1,8 @@
 # Dependencias principales de KIWI (con pdfmd)
 pymupdf>=1.23.0
 Pillow>=10.0.0
+ttkbootstrap>=2.0     # tema visual 'minty' (opcional: sin él se usa el tema clásico)
+tkinterdnd2          # arrastrar y soltar (opcional)
 
 # OCR opcional. Requiere ademas el binario correspondiente en el sistema:
 #   - Tesseract  (OCR pagina a pagina)      -> https://github.com/tesseract-ocr/tesseract

@@ -21,7 +21,7 @@ if "%SIMULACRO%"=="1" (
     set MODO=
 )
 
-python kiwi_app.py "%ORIGEN%" "%DESTINO%" %MODO% --validar-cabecera
+python src\kiwi_app.py "%ORIGEN%" "%DESTINO%" %MODO% --validar-cabecera
 if errorlevel 1 (
     echo.
     echo  Ha fallado la ejecucion. Revisa el mensaje de arriba.

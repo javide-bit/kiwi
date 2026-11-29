@@ -32,3 +32,10 @@ urls_*.md
 build/
 dist/
 *.spec
+
+# Compilacion (deploy/ = ejecutables generados; tools/.build = temporales de PyInstaller)
+deploy/
+tools/.build/
+build/
+dist/
+*.spec

@@ -42,6 +42,12 @@ try:
 except ImportError:
     HAS_PIL = False
 
+try:
+    import ttkbootstrap  # Tema 'minty' (estilo Bootstrap plano), opcional
+    HAS_TTKBOOTSTRAP = True
+except ImportError:
+    HAS_TTKBOOTSTRAP = False
+
 # Importar motor pdfmd integrado
 from pdfmd.models import Options as PdfmdOptions
 from pdfmd.pipeline import pdf_to_markdown
@@ -73,8 +79,14 @@ from htmlmd.batch import (
 )
 from htmlmd.fetch import ErrorDeDescarga, es_url
 
+APP_VERSION = "2.0"
 BLOQUE = 1024 * 1024  # 1 MB por lectura al hashear
-CONFIG_PATH = os.path.join(Path.home(), ".kiwi_config.json")
+# Portable: compilado con PyInstaller, la config vive junto al .exe.
+CONFIG_PATH = (
+    os.path.join(os.path.dirname(sys.executable), "kiwi_config.json")
+    if getattr(sys, "frozen", False)
+    else os.path.join(Path.home(), ".kiwi_config.json")
+)
 MAX_LINEAS_LOG = 2000  # Tope de líneas visibles en el panel de actividad
 
 
@@ -928,13 +940,13 @@ def format_markdown_into_text(txt_widget: tk.Text, content: str, dark_mode: bool
     txt_widget.config(state="normal")
     txt_widget.delete("1.0", tk.END)
 
-    c_h1 = "#1d5e21" if not dark_mode else "#66bb6a"
-    c_h2 = "#2e7d32" if not dark_mode else "#81c784"
+    c_h1 = "#2c5f50" if not dark_mode else "#78d6b1"
+    c_h2 = "#3f7f6d" if not dark_mode else "#93cebd"
     c_h3 = "#333333" if not dark_mode else "#e0e0e0"
-    c_h4 = "#4a6b4a" if not dark_mode else "#a5d6a7"
-    c_code_bg = "#f0f4f0" if not dark_mode else "#202528"
+    c_h4 = "#4f6b63" if not dark_mode else "#c8e6da"
+    c_code_bg = "#eef3f1" if not dark_mode else "#1e332e"
     c_code_fg = "#1e1e1e" if not dark_mode else "#e0e0e0"
-    c_quote_fg = "#2e7d32" if not dark_mode else "#81c784"
+    c_quote_fg = "#3f7f6d" if not dark_mode else "#93cebd"
     c_call_note_bg = "#e8f4fd" if not dark_mode else "#15283c"
     c_call_note_fg = "#0d47a1" if not dark_mode else "#64b5f6"
     c_call_warn_bg = "#fff8e1" if not dark_mode else "#3b3014"
@@ -944,7 +956,7 @@ def format_markdown_into_text(txt_widget: tk.Text, content: str, dark_mode: bool
     c_call_danger_bg = "#ffebee" if not dark_mode else "#3d1818"
     c_call_danger_fg = "#c62828" if not dark_mode else "#ef5350"
     c_link_fg = "#1565c0" if not dark_mode else "#64b5f6"
-    c_fm_bg = "#f7faf7" if not dark_mode else "#1c2126"
+    c_fm_bg = "#f5f9f7" if not dark_mode else "#1e332e"
 
     txt_widget.tag_config("h1", font=("Segoe UI", 16, "bold"), foreground=c_h1, spacing1=8, spacing3=4)
     txt_widget.tag_config("h2", font=("Segoe UI", 13, "bold"), foreground=c_h2, spacing1=6, spacing3=3)
@@ -1042,31 +1054,31 @@ class MarkdownViewerWindow(tk.Toplevel):
         self.title(f"KIWI — Visor de Markdown [{os.path.basename(file_path)}]")
         self.geometry("860x660")
         self.minsize(640, 420)
-        bg = "#181a1b" if self.dark_mode else "#f8faf8"
+        bg = "#162420" if self.dark_mode else "#f5f9f7"
         self.configure(bg=bg)
 
         self._build_ui()
         self._load_file()
 
     def _build_ui(self):
-        bg_bar = "#222629" if self.dark_mode else "#ffffff"
-        fg_bar = "#e0e0e0" if self.dark_mode else "#2b3a1a"
-        top_bar = tk.Frame(self, bg=bg_bar, bd=1, relief="solid", padx=12, pady=6)
+        bg_bar = "#213732" if self.dark_mode else "#ffffff"
+        fg_bar = "#e0e0e0" if self.dark_mode else "#404542"
+        top_bar = tk.Frame(self, bg=bg_bar, bd=0, relief="flat", highlightthickness=1, padx=12, pady=6)
         top_bar.pack(fill="x")
 
         lbl_path = tk.Label(top_bar, text=self.file_path, font=("Segoe UI", 9, "bold"), fg=fg_bar, bg=bg_bar)
         lbl_path.pack(side="left")
 
-        btn_copy = tk.Button(top_bar, text="📋 Copiar", font=("Segoe UI", 8), bg="#e8f0e8", fg="#2b3a1a",
-                             bd=1, relief="solid", cursor="hand2", padx=8, command=self._copy_all)
+        btn_copy = tk.Button(top_bar, text="📋 Copiar", font=("Segoe UI", 8), bg="#e6efeb", fg="#404542",
+                             bd=0, relief="flat", highlightthickness=1, cursor="hand2", padx=8, command=self._copy_all)
         btn_copy.pack(side="right", padx=(6, 0))
 
-        btn_open_ext = tk.Button(top_bar, text="🚀 Editor", font=("Segoe UI", 8), bg="#e8f0e8", fg="#2b3a1a",
-                                 bd=1, relief="solid", cursor="hand2", padx=8, command=self._open_external)
+        btn_open_ext = tk.Button(top_bar, text="🚀 Editor", font=("Segoe UI", 8), bg="#e6efeb", fg="#404542",
+                                 bd=0, relief="flat", highlightthickness=1, cursor="hand2", padx=8, command=self._open_external)
         btn_open_ext.pack(side="right", padx=(6, 0))
 
-        self.btn_mode = tk.Button(top_bar, text="🔀 Modo Código", font=("Segoe UI", 8), bg="#e8f0e8", fg="#2b3a1a",
-                                  bd=1, relief="solid", cursor="hand2", padx=8, command=self._toggle_mode)
+        self.btn_mode = tk.Button(top_bar, text="🔀 Modo Código", font=("Segoe UI", 8), bg="#e6efeb", fg="#404542",
+                                  bd=0, relief="flat", highlightthickness=1, cursor="hand2", padx=8, command=self._toggle_mode)
         self.btn_mode.pack(side="right")
 
         # Barra de estadísticas y búsqueda rápida
@@ -1074,16 +1086,16 @@ class MarkdownViewerWindow(tk.Toplevel):
         sub_bar.pack(fill="x")
 
         self.lbl_stats = tk.Label(sub_bar, text="", font=("Segoe UI", 8),
-                                  fg="#81c784" if self.dark_mode else "#2e7d32", bg=bg_bar)
+                                  fg="#93cebd" if self.dark_mode else "#3f7f6d", bg=bg_bar)
         self.lbl_stats.pack(side="left")
 
         self.lbl_search_count = tk.Label(sub_bar, text="", font=("Segoe UI", 8), fg=fg_bar, bg=bg_bar)
         self.lbl_search_count.pack(side="right", padx=(4, 0))
-        tk.Button(sub_bar, text="⬇️", font=("Segoe UI", 7), bd=1, relief="solid", cursor="hand2",
+        tk.Button(sub_bar, text="⬇️", font=("Segoe UI", 7), bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=lambda: self._step_search(1)).pack(side="right", padx=(2, 0))
-        tk.Button(sub_bar, text="⬆️", font=("Segoe UI", 7), bd=1, relief="solid", cursor="hand2",
+        tk.Button(sub_bar, text="⬆️", font=("Segoe UI", 7), bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=lambda: self._step_search(-1)).pack(side="right", padx=(2, 0))
-        self.ent_search = tk.Entry(sub_bar, font=("Segoe UI", 8), width=22, bd=1, relief="solid")
+        self.ent_search = tk.Entry(sub_bar, font=("Segoe UI", 8), width=22, bd=0, relief="flat", highlightthickness=1)
         self.ent_search.pack(side="right", padx=(4, 2))
         self.ent_search.bind("<KeyRelease>", lambda e: self._run_search())
         self.ent_search.bind("<Return>", lambda e: self._step_search(1))
@@ -1092,10 +1104,10 @@ class MarkdownViewerWindow(tk.Toplevel):
         f_text = tk.Frame(self, bg=bg_bar)
         f_text.pack(fill="both", expand=True, padx=10, pady=(4, 10))
 
-        txt_bg = "#222629" if self.dark_mode else "#ffffff"
+        txt_bg = "#213732" if self.dark_mode else "#ffffff"
         txt_fg = "#e0e0e0" if self.dark_mode else "#1e1e1e"
         self.txt_content = tk.Text(f_text, font=("Consolas", 10), bg=txt_bg, fg=txt_fg,
-                                   wrap="word", bd=1, relief="solid", padx=10, pady=10)
+                                   wrap="word", bd=0, relief="flat", highlightthickness=1, padx=10, pady=10)
         scroll_y = tk.Scrollbar(f_text, orient="vertical", command=self.txt_content.yview)
         self.txt_content.configure(yscrollcommand=scroll_y.set)
 
@@ -1179,6 +1191,7 @@ class MarkdownViewerWindow(tk.Toplevel):
 class KiwiAppGUI:
     def __init__(self, root):
         self.root = root
+        self.root.title(f"KIWI v{APP_VERSION} — Suite Documental Offline")
         # Adaptación dinámica a la pantalla del usuario (evita desbordar en portátiles y pantallas escaladas)
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
@@ -1189,13 +1202,13 @@ class KiwiAppGUI:
 
         # Paleta temática KIWI y Estado Visual
         self.dark_mode = False
-        self.c_bg = "#f5f9f5"
+        self.c_bg = "#f3f7f5"
         self.c_card = "#ffffff"
-        self.c_primary = "#4a8505"
-        self.c_primary_hover = "#3c6d04"
-        self.c_dark = "#2b3a1a"
-        self.c_accent = "#8cc63f"
-        self.c_border = "#d8e6d8"
+        self.c_primary = "#609b8a"
+        self.c_primary_hover = "#4e8273"
+        self.c_dark = "#404542"
+        self.c_accent = "#78c2ad"
+        self.c_border = "#d6e3de"
         self.c_text = "#333333"
         self.c_text_muted = "#666666"
 
@@ -1227,6 +1240,7 @@ class KiwiAppGUI:
         self._load_icons()
         self._build_ui()
         self._load_config()
+        self._apply_theme()  # pinta bordes y colores de la paleta también en el arranque
 
         # Atajos de teclado
         self.root.bind("<Control-Return>", lambda e: self._on_enter_pressed())
@@ -1239,64 +1253,68 @@ class KiwiAppGUI:
     def _palette(self):
         if self.dark_mode:
             return {
-                "bg": "#191d21",
-                "card": "#22272b",
-                "primary": "#4caf50",
-                "primary_hover": "#66bb6a",
-                "dark": "#a5d6a7",
-                "accent": "#81c784",
-                "border": "#373e47",
-                "text": "#e6edf3",
-                "text_muted": "#8b949e",
-                "input_bg": "#2d333b",
-                "input_fg": "#f0f6fc",
-                "tab_bg": "#22272b",
-                "tab_fg": "#c9d1d9",
-                "tab_sel_bg": "#2e7d32",
+                "bg": "#1a2b27",
+                "card": "#213732",
+                "primary": "#609b8a",
+                "primary_hover": "#78d6b1",
+                "dark": "#c8e6da",
+                "accent": "#93cebd",
+                "border": "#3f4d4a",
+                "text": "#c8e6da",
+                "text_muted": "#8fa8a0",
+                "input_bg": "#28433d",
+                "input_fg": "#e6f3ee",
+                "tab_bg": "#213732",
+                "tab_fg": "#c8e6da",
+                "tab_sel_bg": "#3f7f6d",
                 "tab_sel_fg": "#ffffff",
-                "tree_bg": "#22272b",
-                "tree_fg": "#e6edf3",
-                "tree_head_bg": "#2d333b",
-                "tree_head_fg": "#f0f6fc",
-                "tree_sel_bg": "#2e7d32",
+                "tree_bg": "#213732",
+                "tree_fg": "#c8e6da",
+                "tree_head_bg": "#28433d",
+                "tree_head_fg": "#e6f3ee",
+                "tree_sel_bg": "#3f7f6d",
                 "tree_sel_fg": "#ffffff",
-                "log_bg": "#161b22",
-                "log_fg": "#e6edf3",
-                "kpi_bg": "#22272b",
-                "kpi_val": "#81c784",
+                "log_bg": "#162420",
+                "log_fg": "#c8e6da",
+                "kpi_bg": "#213732",
+                "kpi_val": "#93cebd",
             }
         else:
             return {
-                "bg": "#f5f9f5",
+                "bg": "#f3f7f5",
                 "card": "#ffffff",
-                "primary": "#4a8505",
-                "primary_hover": "#3c6d04",
-                "dark": "#2b3a1a",
-                "accent": "#8cc63f",
-                "border": "#d8e6d8",
+                "primary": "#609b8a",
+                "primary_hover": "#4e8273",
+                "dark": "#404542",
+                "accent": "#78c2ad",
+                "border": "#d6e3de",
                 "text": "#333333",
                 "text_muted": "#666666",
                 "input_bg": "#ffffff",
                 "input_fg": "#222222",
-                "tab_bg": "#e2ede2",
-                "tab_fg": "#2b3a1a",
-                "tab_sel_bg": "#4a8505",
+                "tab_bg": "#e6efeb",
+                "tab_fg": "#404542",
+                "tab_sel_bg": "#609b8a",
                 "tab_sel_fg": "#ffffff",
                 "tree_bg": "#ffffff",
                 "tree_fg": "#222222",
-                "tree_head_bg": "#eef4ee",
-                "tree_head_fg": "#2b3a1a",
-                "tree_sel_bg": "#c8e6c9",
-                "tree_sel_fg": "#1b5e20",
-                "log_bg": "#fafcfa",
+                "tree_head_bg": "#eef4f1",
+                "tree_head_fg": "#404542",
+                "tree_sel_bg": "#cfe8e0",
+                "tree_sel_fg": "#2c5f50",
+                "log_bg": "#fbfdfc",
                 "log_fg": "#222222",
                 "kpi_bg": "#ffffff",
-                "kpi_val": "#2e7d32",
+                "kpi_val": "#3f7f6d",
             }
 
     def _setup_styles(self):
-        style = ttk.Style()
-        style.theme_use("clam")
+        if HAS_TTKBOOTSTRAP:
+            style = ttkbootstrap.Style()
+            style.theme_use("minty-dark" if self.dark_mode else "minty-light")
+        else:
+            style = ttk.Style()
+            style.theme_use("clam")
         p = self._palette()
 
         style.configure("TNotebook", background=p["bg"], borderwidth=0)
@@ -1345,7 +1363,7 @@ class KiwiAppGUI:
         if hasattr(self, "txt_log"):
             self.txt_log.config(bg=p["log_bg"], fg=p["log_fg"])
             self.txt_log.tag_config("info", foreground=p["text"])
-            self.txt_log.tag_config("success", foreground="#66bb6a" if self.dark_mode else "#2e7d32")
+            self.txt_log.tag_config("success", foreground="#78d6b1" if self.dark_mode else "#3f7f6d")
             self.txt_log.tag_config("warning", foreground="#ffa726" if self.dark_mode else "#d87a00")
             self.txt_log.tag_config("error", foreground="#ef5350" if self.dark_mode else "#c62828")
 
@@ -1364,30 +1382,36 @@ class KiwiAppGUI:
 
     def _recolor_widget_tree(self, widget, p):
         try:
+            # Bordes planos: línea de 1 px en el color de la paleta y foco en el color primario
+            if int(widget.cget("highlightthickness")) > 0:
+                widget.configure(highlightbackground=p["border"], highlightcolor=p["primary"])
+        except Exception:
+            pass
+        try:
             w_class = widget.winfo_class()
             if w_class == "Frame":
                 cur_bg = widget.cget("bg")
-                if cur_bg in ("#ffffff", "#22272b", "#282c34"):
+                if cur_bg in ("#ffffff", "#213732", "#213732"):
                     widget.configure(bg=p["card"])
-                elif cur_bg in ("#f5f9f5", "#191d21", "#1e2227"):
+                elif cur_bg in ("#f3f7f5", "#1a2b27", "#1a2b27"):
                     widget.configure(bg=p["bg"])
             elif w_class == "LabelFrame":
                 widget.configure(bg=p["card"], fg=p["dark"])
             elif w_class == "Label":
                 cur_bg = widget.cget("bg")
-                if cur_bg in ("#ffffff", "#22272b", "#282c34"):
+                if cur_bg in ("#ffffff", "#213732", "#213732"):
                     widget.configure(bg=p["card"])
                 else:
                     widget.configure(bg=p["bg"])
                 cur_fg = widget.cget("fg")
-                if cur_fg not in (p["primary"], "#2e7d32", "#c62828", "#1d5e21", "#81c784", "#66bb6a", "#ef5350"):
+                if cur_fg not in (p["primary"], "#3f7f6d", "#c62828", "#2c5f50", "#93cebd", "#78d6b1", "#ef5350"):
                     widget.configure(fg=p["text"])
             elif w_class == "Entry":
                 widget.configure(bg=p["input_bg"], fg=p["input_fg"], insertbackground=p["text"])
-            elif w_class == "Checkbutton":
-                widget.configure(bg=p["bg"], fg=p["text"], selectcolor=p["input_bg"], activebackground=p["bg"])
-            elif w_class == "Radiobutton":
-                widget.configure(bg=p["bg"], fg=p["text"], selectcolor=p["input_bg"], activebackground=p["bg"])
+            elif w_class in ("Checkbutton", "Radiobutton"):
+                # Mismo fondo que su contenedor (tarjeta o página) para no dejar parches
+                fondo = widget.master.cget("bg")
+                widget.configure(bg=fondo, fg=p["text"], selectcolor=p["input_bg"], activebackground=fondo)
         except Exception:
             pass
 
@@ -1425,14 +1449,14 @@ class KiwiAppGUI:
 
         self.kpi_cards_list = []
         cards_info = [
-            ("📄 Documentos", "0", "Procesados en sesión", "#2e7d32"),
+            ("📄 Documentos", "0", "Procesados en sesión", "#3f7f6d"),
             ("📑 Páginas / URLs", "0", "Extraídas / capturadas", "#1565c0"),
             ("🔗 Enlaces y Tablas", "0", "Referencias preservadas", "#6a1b9a"),
             ("⏱️ Tiempo Total", "0.0s", "Duración acumulada", "#ef6c00"),
         ]
 
         for i, (title, val_init, sub, accent_color) in enumerate(cards_info):
-            card = tk.Frame(self.f_kpi, bg=self.c_card, bd=1, relief="solid", highlightthickness=1)
+            card = tk.Frame(self.f_kpi, bg=self.c_card, bd=0, highlightthickness=1)
             card.configure(highlightbackground=self.c_border)
             card.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 3, 0 if i == 3 else 3), pady=0)
 
@@ -1448,7 +1472,7 @@ class KiwiAppGUI:
             s_lbl = tk.Label(left_box, text=sub, font=("Segoe UI", 7), fg=self.c_text_muted, bg=self.c_card, anchor="w")
             s_lbl.pack(anchor="w")
 
-            v_lbl = tk.Label(card, text=val_init, font=("Segoe UI", 12, "bold"), fg="#2e7d32", bg=self.c_card)
+            v_lbl = tk.Label(card, text=val_init, font=("Segoe UI", 12, "bold"), fg="#3f7f6d", bg=self.c_card)
             v_lbl.pack(side="right", padx=(4, 8), pady=2)
 
             self.kpi_cards_list.append((card, v_lbl, s_lbl, t_lbl))
@@ -1470,7 +1494,7 @@ class KiwiAppGUI:
         main_frame.pack(fill="both", expand=True)
 
         # 1. Cabecera KIWI
-        header_card = tk.Frame(main_frame, bg=self.c_card, bd=1, relief="solid", highlightthickness=0)
+        header_card = tk.Frame(main_frame, bg=self.c_card, bd=0, highlightthickness=1)
         header_card.configure(highlightbackground=self.c_border)
         header_card.pack(fill="x", pady=(0, 4))
 
@@ -1502,14 +1526,14 @@ class KiwiAppGUI:
 
         # Botón Toggle Modo Oscuro en cabecera
         self.btn_theme = tk.Button(header_inner, text="🌙 Modo Oscuro", font=("Segoe UI", 8, "bold"),
-                                   bg=self.c_card, fg=self.c_text, bd=1, relief="solid",
+                                   bg=self.c_card, fg=self.c_text, bd=0, relief="flat", highlightthickness=1,
                                    cursor="hand2", padx=8, pady=3, command=self._toggle_theme)
         self.btn_theme.pack(side="right", padx=(4, 0))
 
         # Botón rápido Perfil Corpus en cabecera
         self.btn_corpus_header = tk.Button(
             header_inner, text="⚡ Perfil Corpus", font=("Segoe UI", 8, "bold"),
-            bg="#e8f5e9", fg="#1b5e20", bd=1, relief="solid",
+            bg="#e3f2ed", fg="#2c5f50", bd=0, relief="flat", highlightthickness=1,
             cursor="hand2", padx=8, pady=3, command=self._aplicar_perfil_corpus
         )
         self.btn_corpus_header.pack(side="right", padx=(4, 0))
@@ -1517,7 +1541,7 @@ class KiwiAppGUI:
         # Indicador en vivo de estado OCR
         self.btn_ocr_badge = tk.Button(
             header_inner, text="🔍 Verificando OCR...", font=("Segoe UI", 8, "bold"),
-            bg="#f0f4f0", fg=self.c_dark, bd=1, relief="solid",
+            bg="#eef3f1", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
             cursor="hand2", padx=8, pady=3, command=self._mostrar_diagnostico_ocr
         )
         self.btn_ocr_badge.pack(side="right", padx=(4, 0))
@@ -1549,7 +1573,7 @@ class KiwiAppGUI:
 
         # 4. Progreso y Actividad (Sub-notebook: Tabla Interactiva y Log en vivo)
         prog_card = tk.LabelFrame(main_frame, text=" 📊 Progreso y Actividad en Vivo ", font=("Segoe UI", 8, "bold"),
-                                  fg=self.c_dark, bg=self.c_card, bd=1, relief="solid", padx=8, pady=4)
+                                  fg=self.c_dark, bg=self.c_card, bd=0, relief="flat", highlightthickness=1, padx=8, pady=4)
         prog_card.pack(fill="both", expand=True, pady=(0, 4))
 
         self.lbl_fase = tk.Label(prog_card, text="Listo para comenzar. Presiona Iniciar o pulsa Ctrl+Enter.",
@@ -1565,14 +1589,14 @@ class KiwiAppGUI:
 
         self.btn_view_tree = tk.Button(
             f_view_switch, text="📋 Cola de Trabajos (Tabla)", font=("Segoe UI", 9, "bold"),
-            bg="#2e7d32", fg="white", bd=0, padx=12, pady=3, cursor="hand2",
+            bg="#3f7f6d", fg="white", bd=0, padx=12, pady=3, cursor="hand2",
             command=lambda: self._switch_prog_view(0)
         )
         self.btn_view_tree.pack(side="left", padx=(0, 4))
 
         self.btn_view_log = tk.Button(
             f_view_switch, text="📜 Registro de Actividad (Log)", font=("Segoe UI", 9),
-            bg="#e2efe2", fg=self.c_dark, bd=0, padx=12, pady=3, cursor="hand2",
+            bg="#e6efeb", fg=self.c_dark, bd=0, padx=12, pady=3, cursor="hand2",
             command=lambda: self._switch_prog_view(1)
         )
         self.btn_view_log.pack(side="left", padx=(0, 4))
@@ -1585,7 +1609,7 @@ class KiwiAppGUI:
 
         self.btn_clear_log = tk.Button(
             f_view_switch, text="🧹 Limpiar Log", font=("Segoe UI", 8),
-            bg=self.c_card, fg=self.c_text_muted, bd=1, relief="solid", padx=8, pady=2, cursor="hand2",
+            bg=self.c_card, fg=self.c_text_muted, bd=0, relief="flat", highlightthickness=1, padx=8, pady=2, cursor="hand2",
             command=lambda: self.txt_log.delete("1.0", tk.END)
         )
         self.btn_clear_log.pack(side="right")
@@ -1610,25 +1634,25 @@ class KiwiAppGUI:
         post_frame.pack(fill="x")
 
         self.btn_open_dest = tk.Button(post_frame, text="📁 Abrir Carpeta Salida", font=("Segoe UI", 9),
-                                       bg="#e2efe2", fg=self.c_dark, bd=1, relief="solid",
+                                       bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                                        state="disabled", cursor="hand2", padx=12, pady=3,
                                        command=self._open_destination)
         self.btn_open_dest.pack(side="left", padx=(0, 6))
 
         self.btn_open_csv = tk.Button(post_frame, text="📊 Abrir Informe CSV", font=("Segoe UI", 9),
-                                      bg="#e2efe2", fg=self.c_dark, bd=1, relief="solid",
+                                      bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                                       state="disabled", cursor="hand2", padx=12, pady=3,
                                       command=self._open_report)
         self.btn_open_csv.pack(side="left", padx=(0, 6))
 
         self.btn_view_md = tk.Button(post_frame, text="👁️ Ver Markdown en KIWI", font=("Segoe UI", 9, "bold"),
-                                     bg="#d0e8d0", fg=self.c_dark, bd=1, relief="solid",
+                                     bg="#d0e8d0", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                                      state="disabled", cursor="hand2", padx=12, pady=3,
                                      command=self._view_markdown_inline)
         self.btn_view_md.pack(side="left", padx=(0, 6))
 
         self.btn_open_md = tk.Button(post_frame, text="📄 Abrir en Editor", font=("Segoe UI", 9),
-                                     bg="#e2efe2", fg=self.c_dark, bd=1, relief="solid",
+                                     bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                                      state="disabled", cursor="hand2", padx=12, pady=3,
                                      command=self._open_markdown)
         self.btn_open_md.pack(side="left")
@@ -1640,13 +1664,13 @@ class KiwiAppGUI:
         if not hasattr(self, "tree_tasks"):
             return
         if self.dark_mode:
-            self.tree_tasks.tag_configure("tag_ok", foreground="#81c784")
+            self.tree_tasks.tag_configure("tag_ok", foreground="#93cebd")
             self.tree_tasks.tag_configure("tag_warn", foreground="#ffd54f")
             self.tree_tasks.tag_configure("tag_err", foreground="#ef5350")
             self.tree_tasks.tag_configure("tag_proc", foreground="#64b5f6")
-            self.tree_tasks.tag_configure("tag_skip", foreground="#8b949e")
+            self.tree_tasks.tag_configure("tag_skip", foreground="#8fa8a0")
         else:
-            self.tree_tasks.tag_configure("tag_ok", foreground="#1b5e20", background="#f4fbf4")
+            self.tree_tasks.tag_configure("tag_ok", foreground="#2c5f50", background="#f1f8f5")
             self.tree_tasks.tag_configure("tag_warn", foreground="#b26a00", background="#fffdf0")
             self.tree_tasks.tag_configure("tag_err", foreground="#b71c1c", background="#fff5f5")
             self.tree_tasks.tag_configure("tag_proc", foreground="#0d47a1", background="#f0f7ff")
@@ -1732,8 +1756,8 @@ class KiwiAppGUI:
         self.tree_menu.add_command(label="📋 Copiar Ruta de Salida", command=self._menu_tree_copy_path)
 
     def _build_log_text(self, parent):
-        self.txt_log = tk.Text(parent, font=("Consolas", 8), bg="#fafcfa", fg="#222222",
-                               relief="solid", bd=1, wrap="word", height=6)
+        self.txt_log = tk.Text(parent, font=("Consolas", 8), bg="#fbfdfc", fg="#222222",
+                               relief="flat", bd=0, highlightthickness=1, wrap="word", height=6)
         log_scroll_y = tk.Scrollbar(parent, orient="vertical", command=self.txt_log.yview)
         self.txt_log.configure(yscrollcommand=log_scroll_y.set)
 
@@ -1741,7 +1765,7 @@ class KiwiAppGUI:
         log_scroll_y.pack(side="right", fill="y")
 
         self.txt_log.tag_config("info", foreground="#333333")
-        self.txt_log.tag_config("success", foreground="#2e7d32", font=("Consolas", 8, "bold"))
+        self.txt_log.tag_config("success", foreground="#3f7f6d", font=("Consolas", 8, "bold"))
         self.txt_log.tag_config("warning", foreground="#d87a00")
         self.txt_log.tag_config("error", foreground="#c62828", font=("Consolas", 8, "bold"))
 
@@ -1759,10 +1783,10 @@ class KiwiAppGUI:
     def _update_switcher_buttons(self, active_index):
         if not hasattr(self, "btn_view_tree") or not hasattr(self, "btn_view_log"):
             return
-        bg_active = "#2e7d32" if not self.dark_mode else "#388e3c"
+        bg_active = "#3f7f6d" if not self.dark_mode else "#388e3c"
         fg_active = "white"
-        bg_inactive = "#e2efe2" if not self.dark_mode else "#2d333b"
-        fg_inactive = self.c_dark if not self.dark_mode else "#e6edf3"
+        bg_inactive = "#e6efeb" if not self.dark_mode else "#28433d"
+        fg_inactive = self.c_dark if not self.dark_mode else "#c8e6da"
 
         if active_index == 0:
             self.btn_view_tree.config(bg=bg_active, fg=fg_active, font=("Segoe UI", 9, "bold"))
@@ -1916,28 +1940,28 @@ class KiwiAppGUI:
         tk.Label(f_top, text="Fichero Markdown:", font=("Segoe UI", 9, "bold"),
                  fg=self.c_text, bg=self.c_bg).pack(side="left", padx=(0, 6))
 
-        self.viewer_txt_path = tk.Entry(f_top, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.viewer_txt_path = tk.Entry(f_top, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.viewer_txt_path.pack(side="left", fill="x", expand=True, padx=(0, 6))
         self.viewer_txt_path.bind("<Return>", lambda e: self._viewer_load_from_entry())
 
-        btn_browse = tk.Button(f_top, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                               bd=1, relief="solid", cursor="hand2", command=self._viewer_browse)
+        btn_browse = tk.Button(f_top, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                               bd=0, relief="flat", highlightthickness=1, cursor="hand2", command=self._viewer_browse)
         btn_browse.pack(side="left", padx=(0, 4))
 
-        btn_reload = tk.Button(f_top, text="🔄 Recargar", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                               bd=1, relief="solid", cursor="hand2", command=self._viewer_reload)
+        btn_reload = tk.Button(f_top, text="🔄 Recargar", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                               bd=0, relief="flat", highlightthickness=1, cursor="hand2", command=self._viewer_reload)
         btn_reload.pack(side="left", padx=(0, 4))
 
-        btn_copy = tk.Button(f_top, text="📋 Copiar", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                              bd=1, relief="solid", cursor="hand2", command=self._viewer_copy)
+        btn_copy = tk.Button(f_top, text="📋 Copiar", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                              bd=0, relief="flat", highlightthickness=1, cursor="hand2", command=self._viewer_copy)
         btn_copy.pack(side="left", padx=(0, 4))
 
-        btn_ext = tk.Button(f_top, text="🚀 Editor", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                            bd=1, relief="solid", cursor="hand2", command=self._viewer_open_external)
+        btn_ext = tk.Button(f_top, text="🚀 Editor", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                            bd=0, relief="flat", highlightthickness=1, cursor="hand2", command=self._viewer_open_external)
         btn_ext.pack(side="left", padx=(0, 4))
 
         self.btn_viewer_mode = tk.Button(f_top, text="🔀 Modo Código", font=("Segoe UI", 8, "bold"),
-                                         bg="#d0e8d0", fg=self.c_dark, bd=1, relief="solid",
+                                         bg="#d0e8d0", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                                          cursor="hand2", command=self._viewer_toggle_mode)
         self.btn_viewer_mode.pack(side="left")
 
@@ -1953,17 +1977,17 @@ class KiwiAppGUI:
 
         self.lbl_viewer_search_count = tk.Label(f_sub, text="", font=("Segoe UI", 8), fg=self.c_text_muted, bg=self.c_bg)
         self.lbl_viewer_search_count.pack(side="right", padx=(4, 0))
-        tk.Button(f_sub, text="⬇️", font=("Segoe UI", 7), bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_sub, text="⬇️", font=("Segoe UI", 7), bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=lambda: self._viewer_step_search(1)).pack(side="right", padx=(2, 0))
-        tk.Button(f_sub, text="⬆️", font=("Segoe UI", 7), bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_sub, text="⬆️", font=("Segoe UI", 7), bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=lambda: self._viewer_step_search(-1)).pack(side="right", padx=(2, 0))
-        self.viewer_ent_search = tk.Entry(f_sub, font=("Segoe UI", 8), width=20, bd=1, relief="solid")
+        self.viewer_ent_search = tk.Entry(f_sub, font=("Segoe UI", 8), width=20, bd=0, relief="flat", highlightthickness=1)
         self.viewer_ent_search.pack(side="right", padx=(4, 2))
         self.viewer_ent_search.bind("<KeyRelease>", lambda e: self._viewer_run_search())
         self.viewer_ent_search.bind("<Return>", lambda e: self._viewer_step_search(1))
         tk.Label(f_sub, text="🔍 Buscar:", font=("Segoe UI", 8), fg=self.c_text, bg=self.c_bg).pack(side="right")
 
-        f_vtext = tk.Frame(self.tab_viewer, bg=self.c_card, bd=1, relief="solid")
+        f_vtext = tk.Frame(self.tab_viewer, bg=self.c_card, bd=0, relief="flat", highlightthickness=1)
         f_vtext.pack(fill="both", expand=True)
 
         self.viewer_text = tk.Text(f_vtext, font=("Consolas", 10), bg="#ffffff", fg="#222222",
@@ -2084,20 +2108,20 @@ class KiwiAppGUI:
         f_paths.pack(fill="x", pady=(0, 4))
 
         tk.Label(f_paths, text="Carpeta Origen:", font=("Segoe UI", 9, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=0, column=0, sticky="w")
-        self.col_txt_origen = tk.Entry(f_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.col_txt_origen = tk.Entry(f_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.col_txt_origen.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(2, 4))
-        tk.Button(f_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=lambda: self._browse_dir(self.col_txt_origen)).grid(row=1, column=1, pady=(2, 4))
 
         tk.Label(f_paths, text="Carpeta Destino (Salida):", font=("Segoe UI", 9, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=2, column=0, sticky="w")
-        self.col_txt_destino = tk.Entry(f_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.col_txt_destino = tk.Entry(f_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.col_txt_destino.grid(row=3, column=0, sticky="ew", padx=(0, 6), pady=(2, 4))
-        tk.Button(f_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=lambda: self._browse_dir(self.col_txt_destino)).grid(row=3, column=1, pady=(2, 4))
 
         tk.Label(f_paths, text="Subcarpetas a excluir (separadas por comas):",
                  font=("Segoe UI", 9, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=4, column=0, sticky="w")
-        self.col_txt_exclusiones = tk.Entry(f_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.col_txt_exclusiones = tk.Entry(f_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.col_txt_exclusiones.grid(row=5, column=0, sticky="ew", padx=(0, 6), pady=(2, 4))
         tk.Label(f_paths, text="ej: backups, temp", font=("Segoe UI", 8, "italic"),
                  fg=self.c_text_muted, bg=self.c_bg).grid(row=5, column=1, sticky="w", padx=(4, 0))
@@ -2128,7 +2152,7 @@ class KiwiAppGUI:
         self.col_var_replicar = tk.BooleanVar(value=False)
 
         tk.Checkbutton(f_opts, text="🛡️ Modo Simulacro (No copia, genera informe previo)", variable=self.col_var_simulacro,
-                       font=("Segoe UI", 8, "bold"), fg="#1d5e21", bg=self.c_bg).grid(row=0, column=0, sticky="w")
+                       font=("Segoe UI", 8, "bold"), fg="#2c5f50", bg=self.c_bg).grid(row=0, column=0, sticky="w")
         tk.Checkbutton(f_opts, text="🔍 Deduplicar por SHA-256", variable=self.col_var_dedup,
                        font=("Segoe UI", 8), fg=self.c_text, bg=self.c_bg).grid(row=0, column=1, sticky="w", padx=(10, 0))
         tk.Checkbutton(f_opts, text="📑 Validar cabecera real %PDF-", variable=self.col_var_cabecera,
@@ -2154,16 +2178,16 @@ class KiwiAppGUI:
 
         # Entrada
         tk.Label(f_conv_paths, text="PDF o Carpeta de Entrada:", font=("Segoe UI", 8, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=1, column=0, sticky="w")
-        self.conv_txt_in = tk.Entry(f_conv_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.conv_txt_in = tk.Entry(f_conv_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.conv_txt_in.grid(row=2, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_conv_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_conv_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=self._browse_converter_input).grid(row=2, column=1, pady=(1, 3))
 
         # Salida
         tk.Label(f_conv_paths, text="Archivo .md o Carpeta de Salida:", font=("Segoe UI", 8, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=3, column=0, sticky="w")
-        self.conv_txt_out = tk.Entry(f_conv_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.conv_txt_out = tk.Entry(f_conv_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.conv_txt_out.grid(row=4, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_conv_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_conv_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=self._browse_converter_output).grid(row=4, column=1, pady=(1, 3))
 
         f_conv_paths.grid_columnconfigure(0, weight=1)
@@ -2184,7 +2208,7 @@ class KiwiAppGUI:
 
         # Opciones pdfmd enriquecidas (3 columnas)
         f_conv_opts = tk.LabelFrame(self.tab_converter, text=" Opciones de Conversión pdfmd ", font=("Segoe UI", 8, "bold"),
-                                    fg=self.c_dark, bg=self.c_bg, bd=1, relief="solid", padx=6, pady=3)
+                                    fg=self.c_dark, bg=self.c_bg, bd=0, relief="flat", highlightthickness=1, padx=6, pady=3)
         f_conv_opts.pack(fill="x", pady=(0, 4))
         f_conv_opts.grid_columnconfigure((0, 1, 2), weight=1)
 
@@ -2234,7 +2258,7 @@ class KiwiAppGUI:
         tk.Checkbutton(f_conv_opts, text="⏭️ Omitir ya convertidos", variable=self.conv_var_reanudar, bg=self.c_bg).grid(row=4, column=0, sticky="w")
         tk.Checkbutton(f_conv_opts, text="📰 Multi-columna (papers)", variable=self.conv_var_columns, bg=self.c_bg).grid(row=4, column=1, sticky="w", padx=(6, 0))
         tk.Checkbutton(f_conv_opts, text="✨ Modo visual limpio", variable=self.conv_var_clean_mode,
-                       bg=self.c_bg, font=("Segoe UI", 8, "bold"), fg="#1b5e20",
+                       bg=self.c_bg, font=("Segoe UI", 8, "bold"), fg="#2c5f50",
                        command=self._on_conv_clean_mode_toggle).grid(row=4, column=2, sticky="w", padx=(6, 0))
 
         # Fila 5
@@ -2249,13 +2273,13 @@ class KiwiAppGUI:
         cb_ocr = ttk.Combobox(f_cworkers, textvariable=self.conv_ocr_mode, values=["off", "auto", "tesseract", "ocrmypdf"], state="readonly", width=8)
         cb_ocr.pack(side="left", padx=(2, 0))
         tk.Entry(f_cworkers, textvariable=self.conv_ocr_lang, width=8, font=("Segoe UI", 8),
-                 bd=1, relief="solid").pack(side="left", padx=(4, 0))
+                 bd=0, relief="flat", highlightthickness=1).pack(side="left", padx=(4, 0))
 
         # Fila 6
         tk.Checkbutton(f_conv_opts, text="🏷️ Conservar nombre original", variable=self.conv_var_conservar_nombre,
                        bg=self.c_bg).grid(row=6, column=0, sticky="w")
-        tk.Button(f_conv_opts, text="⚡ Perfil Corpus", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                  bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_conv_opts, text="⚡ Perfil Corpus", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                  bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=self._aplicar_perfil_corpus).grid(row=6, column=1, sticky="w", padx=(6, 0))
 
     # ----------------------------------------------------
@@ -2266,15 +2290,15 @@ class KiwiAppGUI:
         f_pipe_paths.pack(fill="x", pady=(0, 4))
 
         tk.Label(f_pipe_paths, text="Árbol Origen con PDFs:", font=("Segoe UI", 8, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=0, column=0, sticky="w")
-        self.pipe_txt_origen = tk.Entry(f_pipe_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.pipe_txt_origen = tk.Entry(f_pipe_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.pipe_txt_origen.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_pipe_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_pipe_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=lambda: self._browse_dir(self.pipe_txt_origen)).grid(row=1, column=1, pady=(1, 3))
 
         tk.Label(f_pipe_paths, text="Carpeta Destino (PDFs + Markdown):", font=("Segoe UI", 8, "bold"), fg=self.c_text, bg=self.c_bg).grid(row=2, column=0, sticky="w")
-        self.pipe_txt_destino = tk.Entry(f_pipe_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.pipe_txt_destino = tk.Entry(f_pipe_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.pipe_txt_destino.grid(row=3, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_pipe_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark, bd=1, relief="solid",
+        tk.Button(f_pipe_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark, bd=0, relief="flat", highlightthickness=1,
                   cursor="hand2", command=lambda: self._browse_dir(self.pipe_txt_destino)).grid(row=3, column=1, pady=(1, 3))
 
         f_pipe_paths.grid_columnconfigure(0, weight=1)
@@ -2284,7 +2308,7 @@ class KiwiAppGUI:
         f_act_pipe.pack(fill="x", pady=(2, 4))
 
         self.btn_pipe_iniciar = tk.Button(f_act_pipe, text="⚡ Ejecutar Recolección + Conversión a Markdown",
-                                          font=("Segoe UI", 10, "bold"), bg="#1d5e21", fg="white", bd=0,
+                                          font=("Segoe UI", 10, "bold"), bg="#2c5f50", fg="white", bd=0,
                                           cursor="hand2", padx=16, pady=5, command=self._start_pipeline_combo)
         self.btn_pipe_iniciar.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
@@ -2317,24 +2341,24 @@ class KiwiAppGUI:
 
         tk.Label(f_web_paths, text="URL, fichero .html, lista .txt/.csv o carpeta:", font=("Segoe UI", 8, "bold"),
                  fg=self.c_text, bg=self.c_bg).grid(row=1, column=0, sticky="w")
-        self.web_txt_in = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.web_txt_in = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.web_txt_in.grid(row=2, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_web_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                  bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_web_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                  bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=self._browse_web_input).grid(row=2, column=1, pady=(1, 3))
 
         tk.Label(f_web_paths, text="Archivo .md o Carpeta de Salida:", font=("Segoe UI", 8, "bold"),
                  fg=self.c_text, bg=self.c_bg).grid(row=3, column=0, sticky="w")
-        self.web_txt_out = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.web_txt_out = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.web_txt_out.grid(row=4, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
-        tk.Button(f_web_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                  bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_web_paths, text="Examinar...", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                  bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=self._browse_web_output).grid(row=4, column=1, pady=(1, 3))
 
         # Procedencia declarada de un .html guardado en disco, que no la trae
         tk.Label(f_web_paths, text="URL de procedencia (solo para .html locales):",
                  font=("Segoe UI", 7), fg=self.c_text_muted, bg=self.c_bg).grid(row=5, column=0, sticky="w")
-        self.web_txt_url = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=1, relief="solid")
+        self.web_txt_url = tk.Entry(f_web_paths, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1)
         self.web_txt_url.grid(row=6, column=0, sticky="ew", padx=(0, 6), pady=(1, 3))
 
         f_web_paths.grid_columnconfigure(0, weight=1)
@@ -2344,7 +2368,7 @@ class KiwiAppGUI:
         f_act_web.pack(fill="x", pady=(2, 4))
 
         self.btn_web_iniciar = tk.Button(f_act_web, text="🌐 Convertir Web a Markdown",
-                                         font=("Segoe UI", 10, "bold"), bg="#1d5e21", fg="white", bd=0,
+                                         font=("Segoe UI", 10, "bold"), bg="#2c5f50", fg="white", bd=0,
                                          cursor="hand2", padx=16, pady=5, command=self._start_web)
         self.btn_web_iniciar.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
@@ -2355,7 +2379,7 @@ class KiwiAppGUI:
 
         f_web_opts = tk.LabelFrame(self.tab_web, text=" Opciones de Conversión htmlmd ",
                                    font=("Segoe UI", 8, "bold"), fg=self.c_dark, bg=self.c_bg,
-                                   bd=1, relief="solid", padx=6, pady=3)
+                                   bd=0, relief="flat", highlightthickness=1, padx=6, pady=3)
         f_web_opts.pack(fill="x", pady=(0, 4))
         f_web_opts.grid_columnconfigure((0, 1, 2), weight=1)
 
@@ -2396,12 +2420,12 @@ class KiwiAppGUI:
 
         # Fila 4
         tk.Checkbutton(f_web_opts, text="✨ Modo visual limpio", variable=self.web_var_clean_mode,
-                       bg=self.c_bg, font=("Segoe UI", 8, "bold"), fg="#1b5e20").grid(row=4, column=0, sticky="w")
+                       bg=self.c_bg, font=("Segoe UI", 8, "bold"), fg="#2c5f50").grid(row=4, column=0, sticky="w")
 
         f_pausa = tk.Frame(f_web_opts, bg=self.c_bg)
         f_pausa.grid(row=4, column=1, sticky="w", padx=(6, 0))
         tk.Label(f_pausa, text="Pausa (s):", bg=self.c_bg, font=("Segoe UI", 8)).pack(side="left")
-        self.web_txt_pausa = tk.Entry(f_pausa, font=("Segoe UI", 9), bd=1, relief="solid", width=5)
+        self.web_txt_pausa = tk.Entry(f_pausa, font=("Segoe UI", 9), bd=0, relief="flat", highlightthickness=1, width=5)
         self.web_txt_pausa.insert(0, "0.3")
         self.web_txt_pausa.pack(side="left", padx=(3, 0))
 
@@ -2413,8 +2437,8 @@ class KiwiAppGUI:
         # Fila 5
         tk.Checkbutton(f_web_opts, text="🏷️ Conservar nombre original", variable=self.conv_var_conservar_nombre,
                        bg=self.c_bg).grid(row=5, column=0, sticky="w")
-        tk.Button(f_web_opts, text="⚡ Perfil Corpus", font=("Segoe UI", 8), bg="#e8f0e8", fg=self.c_dark,
-                  bd=1, relief="solid", cursor="hand2",
+        tk.Button(f_web_opts, text="⚡ Perfil Corpus", font=("Segoe UI", 8), bg="#e6efeb", fg=self.c_dark,
+                  bd=0, relief="flat", highlightthickness=1, cursor="hand2",
                   command=self._aplicar_perfil_corpus).grid(row=5, column=1, sticky="w", padx=(6, 0))
 
         tk.Label(self.tab_web,
@@ -2730,8 +2754,8 @@ class KiwiAppGUI:
             if diag.get("ok"):
                 self.btn_ocr_badge.config(
                     text=f"✅ OCR Listo ({len(langs)} idiomas)",
-                    bg="#e8f5e9" if not self.dark_mode else "#1b3b22",
-                    fg="#1b5e20" if not self.dark_mode else "#81c784"
+                    bg="#e3f2ed" if not self.dark_mode else "#1f3d35",
+                    fg="#2c5f50" if not self.dark_mode else "#93cebd"
                 )
             else:
                 self.btn_ocr_badge.config(

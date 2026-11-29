@@ -6,8 +6,13 @@ distinto de cero si alguna falla (apto para lanzarlo desde un .bat o CI).
     python run_tests.py
 """
 
+import os
 import sys
 import traceback
+
+# El código vive en ../src; las suites se importan desde esta carpeta.
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(_AQUI, "..", "src"), _AQUI]
 
 SUITES = [
     ("Recolector KIWI", "test_kiwi", "test_engine"),
