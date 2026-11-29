@@ -73,6 +73,10 @@ def compilar(nombre: str, ventana: bool, version: str, tesseract_dir: str) -> No
         f"--add-data={tesseract_dir};tesseract",
         "--collect-all=tkinterdnd2",
         "--collect-all=ttkbootstrap",
+        # pymupdf importa pymupdf.layout si está instalado; KIWI no lo usa y en el
+        # .exe faltan sus modelos ONNX (FileNotFoundError al arrancar). Fuera: ~40 MB menos.
+        "--exclude-module=pymupdf.layout",
+        "--exclude-module=onnxruntime",
         f"--paths={SRC}",
         f"--distpath={os.path.join(ROOT, 'deploy', f'v{version}')}",
         f"--workpath={WORK}",
