@@ -14,6 +14,11 @@ import traceback
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(_AQUI, "..", "src"), _AQUI]
 
+# Las pruebas de interfaz guardan configuración: que nunca toquen ~/.kiwi_config.json
+import tempfile  # noqa: E402
+import kiwi_app  # noqa: E402
+kiwi_app.CONFIG_PATH = os.path.join(tempfile.mkdtemp(prefix="kiwi_tests_"), "kiwi_config.json")
+
 SUITES = [
     ("Recolector KIWI", "test_kiwi", "test_engine"),
     ("Pipeline pdfmd", "test_pdfmd", "test_pdfmd_pipeline"),
@@ -25,6 +30,7 @@ SUITES = [
     ("Modo visualmente limpio", "test_modo_limpio", "run_all"),
     ("Nuevas 6 mejoras (v2)", "test_mejoras_v2", "run_all"),
     ("Conversión de corpus y lotes", "test_corpus", "run_all"),
+    ("OCR embebido del .exe", "test_ocr_embebido", "run_all"),
 ]
 
 

@@ -255,7 +255,7 @@ class TestMejorasV2(unittest.TestCase):
             # Estado inicial: Modo Claro
             app.dark_mode = False
             pal_light = app._palette()
-            self.assertEqual(pal_light["bg"], "#f5f9f5")
+            self.assertEqual(pal_light["bg"], "#f3f7f5")
             self.assertEqual(pal_light["card"], "#ffffff")
 
             # Toggle a Modo Oscuro
@@ -263,8 +263,8 @@ class TestMejorasV2(unittest.TestCase):
             app._toggle_theme()
             self.assertTrue(app.dark_mode)
             pal_dark = app._palette()
-            self.assertEqual(pal_dark["bg"], "#191d21")
-            self.assertEqual(pal_dark["card"], "#22272b")
+            self.assertEqual(pal_dark["bg"], "#1a2b27")
+            self.assertEqual(pal_dark["card"], "#213732")
 
             # Métricas KPI
             app._update_kpis(docs_delta=5, pages_delta=42, elem_delta=10, time_delta=3.5)

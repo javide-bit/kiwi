@@ -57,6 +57,10 @@ def is_tesseract_available() -> bool:
 
 
 def find_ocrmypdf_binary() -> Optional[str]:
+    # En el .exe autocontenido no se usa un ocrmypdf externo: heredaría el tessdata
+    # embebido (sin configs/hocr) y fallaría, además de depender de lo instalado.
+    if tesseract_embebido():
+        return None
     found = shutil.which("ocrmypdf")
     if found:
         return found

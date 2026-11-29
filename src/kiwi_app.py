@@ -1309,7 +1309,10 @@ class KiwiAppGUI:
             }
 
     def _setup_styles(self):
-        if HAS_TTKBOOTSTRAP:
+        # ttkbootstrap.Style es un singleton atado a la primera raíz Tk del proceso y no
+        # admite rehacerse: con otra raíz (solo pasa en pruebas) se usa el tema 'clam'.
+        previo = ttkbootstrap.Style.instance if HAS_TTKBOOTSTRAP else None
+        if HAS_TTKBOOTSTRAP and (previo is None or previo.master is self.root):
             style = ttkbootstrap.Style()
             style.theme_use("minty-dark" if self.dark_mode else "minty-light")
         else:
@@ -2803,7 +2806,8 @@ class KiwiAppGUI:
             messagebox.showwarning(
                 "OCR no disponible",
                 "ocrmypdf no está instalado o no se encuentra en el PATH.\n"
-                "La conversión continuará sin OCR."
+                + ("Si el documento sale sin texto se reintentará con Tesseract."
+                   if is_tesseract_available() else "La conversión continuará sin OCR.")
             )
 
     def _on_conv_clean_mode_toggle(self):
@@ -2891,6 +2895,7 @@ class KiwiAppGUI:
             max_workers=workers
         )
         self.last_conv_opts = opts
+        self._reintento_ocr_en_curso = False  # conversión normal: se puede ofrecer reintento al acabar
         self.worker_thread = threading.Thread(target=runner.run, daemon=True)
         self.worker_thread.start()
 
@@ -2904,6 +2909,7 @@ class KiwiAppGUI:
         self.cancel_event.clear()
         self._set_running_state(True)
         self._log_msg(f"Repitiendo con OCR ({motor}) {len(items)} documento(s)...")
+        self._reintento_ocr_en_curso = True
         runner = KiwiConverterRunner(
             items=[(pdf, md) for pdf, md in items if md],
             output_dir=output_dir,
@@ -3270,6 +3276,13 @@ class KiwiAppGUI:
                  f"escasa {capas.get('escasa', 0)}, sin texto {capas.get('ausente', 0)}\n"
                  f"• Carpeta de salida: {stats.get('output_dir', '')}")
         sin_texto = stats.get("sin_texto") or []
+        # Tras un reintento con OCR no se vuelve a ofrecer otro: evita el bucle de preguntas
+        ya_reintentado = getattr(self, "_reintento_ocr_en_curso", False)
+        self._reintento_ocr_en_curso = False
+        if ya_reintentado and sin_texto:
+            messagebox.showwarning("KIWI — pdfmd", texto + f"\n\nTras el OCR, {len(sin_texto)} documento(s) "
+                                   "siguen sin texto legible. Revísalos contra el original.")
+            return
         if sin_texto and (is_tesseract_available() or is_ocrmypdf_available()):
             if messagebox.askyesno("KIWI — pdfmd",
                                    texto + f"\n\n¿Repetir con OCR solo esos {len(sin_texto)} "
