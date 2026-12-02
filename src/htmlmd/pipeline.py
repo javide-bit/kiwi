@@ -240,15 +240,29 @@ def html_to_markdown(origen: str, output_md: str,
             tmp_f.write(respuesta.crudo)
         try:
             pdf_opts = PdfmdOptions(
+                include_frontmatter=opts.incluir_frontmatter,
                 clean_mode=opts.clean_mode if hasattr(opts, "clean_mode") else False,
                 export_images=opts.exportar_imagenes,
+                detect_tables=opts.detectar_tablas,
+                detect_code_blocks=opts.detectar_codigo,
+                extract_links=opts.conservar_enlaces,
                 join_hyphens=True,
                 normalize_lists=opts.normalizar_listas,
+                obsidian_callouts=opts.obsidian_callouts,
+                obsidian_wikilinks=opts.obsidian_wikilinks,
+            )
+            destino_pdf_md = output_md if escribir else os.path.join(
+                os.path.dirname(tmp_pdf), os.path.basename(output_md) or "salida.md"
             )
             markdown = pdf_to_markdown(
-                tmp_pdf, output_md, options=pdf_opts,
+                tmp_pdf, destino_pdf_md, options=pdf_opts,
                 url_origen=url_origen or origen
             )
+            if not escribir and os.path.exists(destino_pdf_md):
+                try:
+                    os.remove(destino_pdf_md)
+                except OSError:
+                    pass
         finally:
             try:
                 os.remove(tmp_pdf)
@@ -265,13 +279,8 @@ def html_to_markdown(origen: str, output_md: str,
             bloques=markdown.count("\n\n"),
             fecha_captura=respuesta.fecha_captura
         )
-        if escribir:
-            destino = os.path.abspath(output_md)
-            os.makedirs(os.path.dirname(destino) or ".", exist_ok=True)
-            with open(destino, "w", encoding="utf-8", newline="\n") as f:
-                f.write(markdown)
-            if log_cb:
-                log_cb(f"Escrito (PDF convertido con pdfmd): {destino}")
+        if escribir and log_cb:
+            log_cb(f"Escrito (PDF convertido con pdfmd): {os.path.abspath(output_md)}")
 
         return markdown, metadatos
 

@@ -205,7 +205,7 @@ def convertir_lote(
                 fallidos += 1
                 completados += 1
                 filas.append({"archivo": nombre, "entrada": pdf, "paginas": "0", "chars": "0",
-                              "chars_pag": "0", "capa_texto": "error",
+                              "chars_pag": "0", "capa_texto": "error", "estado": "fallo",
                               "enlaces": "0", "avisos": str(ex)[:120]})
                 if log_cb:
                     log_cb(f"[{completados}/{total}] ERROR en {os.path.basename(pdf)}: {ex}")

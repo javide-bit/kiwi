@@ -95,6 +95,59 @@ def render_link(texto: str, url: str, options: Optional[Options] = None,
     return f"[{visible}]({_url_markdown(url)})"
 
 
+def _coalesce_style_spans(spans: List[Span]) -> List[Span]:
+    """Fusiona spans consecutivos del mismo estilo (incluso separados por un espacio neutro)."""
+    if len(spans) < 2:
+        return spans
+
+    def _is_math(sp: Span) -> bool:
+        t = sp.text.strip()
+        return len(t) >= 2 and t.startswith("$") and t.endswith("$")
+
+    def _style_key(sp: Span):
+        return (sp.bold, sp.italic, sp.monospace)
+
+    merged: List[Span] = []
+    i = 0
+    while i < len(spans):
+        sp = spans[i]
+        if (merged and not _is_math(merged[-1]) and not _is_math(sp)
+                and _style_key(merged[-1]) == _style_key(sp)):
+            merged[-1] = Span(
+                text=merged[-1].text + sp.text,
+                size=merged[-1].size,
+                bold=merged[-1].bold,
+                italic=merged[-1].italic,
+                monospace=merged[-1].monospace,
+                font=merged[-1].font,
+                bbox=merged[-1].bbox,
+                link=merged[-1].link,
+            )
+            i += 1
+            continue
+        # Espacio neutro entre dos spans con idéntico estilo de énfasis
+        if (merged and not sp.text.strip() and i + 1 < len(spans)
+                and not _is_math(merged[-1]) and not _is_math(spans[i + 1])
+                and any(_style_key(merged[-1]))
+                and _style_key(merged[-1]) == _style_key(spans[i + 1])):
+            nxt = spans[i + 1]
+            merged[-1] = Span(
+                text=merged[-1].text + sp.text + nxt.text,
+                size=merged[-1].size,
+                bold=merged[-1].bold,
+                italic=merged[-1].italic,
+                monospace=merged[-1].monospace,
+                font=merged[-1].font,
+                bbox=merged[-1].bbox,
+                link=merged[-1].link,
+            )
+            i += 2
+            continue
+        merged.append(sp)
+        i += 1
+    return merged
+
+
 def render_line(line: Line, options: Optional[Options] = None) -> str:
     """
     Renderiza una linea agrupando los spans consecutivos que comparten destino,
@@ -107,7 +160,7 @@ def render_line(line: Line, options: Optional[Options] = None) -> str:
     def _volcar():
         if not grupo:
             return
-        render = "".join(render_span(sp) for sp in grupo)
+        render = "".join(render_span(sp) for sp in _coalesce_style_spans(grupo))
         if url_actual:
             izq = " " if render.startswith(" ") else ""
             der = " " if render.endswith(" ") else ""
@@ -236,12 +289,12 @@ def yaml_lista(valores: List[str]) -> str:
 def merge_adjacent_markdown_links(text: str) -> str:
     """
     Combina enlaces Markdown idénticos contiguos que fueron generados span a span
-    o línea a línea.
+    o línea a línea, incluyendo URLs envueltas en <...> por contener paréntesis.
     Ejemplo: [The](url) [Disinformation](url) -> [The Disinformation](url)
     """
     if not text or "[" not in text or "](" not in text:
         return text
-    pattern = re.compile(r'\]\(([^)\n]+)\)[ \t]*\[(?=[^\]\n]+\]\(\1\))')
+    pattern = re.compile(r'\]\((<[^>\n]+>|[^)\n]+)\)[ \t]*\[(?=[^\]\n]+\]\(\1\))')
     while True:
         new_text = pattern.sub(' ', text)
         if new_text == text:
@@ -250,8 +303,19 @@ def merge_adjacent_markdown_links(text: str) -> str:
     return text
 
 
+def merge_adjacent_emphasis(text: str) -> str:
+    """Combina énfasis idénticos contiguos entre líneas (*a* *b* -> *a b*, **a** **b** -> **a b**)."""
+    if not text or "*" not in text:
+        return text
+    for delim in ("***", "**", "*"):
+        esc = re.escape(delim)
+        pat = re.compile(rf"(?<=\S)(?<!\*){esc}(?!\*)[ \t]+(?<!\*){esc}(?!\*)(?=\S)")
+        text = pat.sub(" ", text)
+    return text
+
+
 _RE_LIST_ITEM = re.compile(
-    r"^(?:\s*[-*+]\s+|\s*\d+[\.\)]\s+|\s*-\s*\[[ xX]\]\s+|\s*[a-zA-Z][\.\)]\s+)"
+    r"^(?:\s*[-*+]\s+|\s*\d+[\.\)]\s+|\s*-\s*\[[ xX]\]\s+|\s*[a-zA-Z][\.\)]\s+|\s*<a id=\"referencia-\d+\"></a>)"
 )
 
 
@@ -266,11 +330,14 @@ def join_clean_text_lines(lines: List[str]) -> str:
     partes = []
     parrafo_actual = []
 
+    def _limpiar(txt: str) -> str:
+        return merge_adjacent_emphasis(merge_adjacent_markdown_links(txt))
+
     for l in lines:
         stripped = l.strip()
         if not stripped:
             if parrafo_actual:
-                partes.append(merge_adjacent_markdown_links(" ".join(parrafo_actual)))
+                partes.append(_limpiar(" ".join(parrafo_actual)))
                 parrafo_actual = []
             continue
         es_lista = bool(_RE_LIST_ITEM.match(l))
@@ -279,18 +346,18 @@ def join_clean_text_lines(lines: List[str]) -> str:
 
         if es_cita or es_regla:
             if parrafo_actual:
-                partes.append(merge_adjacent_markdown_links(" ".join(parrafo_actual)))
+                partes.append(_limpiar(" ".join(parrafo_actual)))
                 parrafo_actual = []
-            partes.append(merge_adjacent_markdown_links(l.rstrip()))
+            partes.append(_limpiar(l.rstrip()))
         elif es_lista:
             if parrafo_actual:
-                partes.append(merge_adjacent_markdown_links(" ".join(parrafo_actual)))
+                partes.append(_limpiar(" ".join(parrafo_actual)))
             parrafo_actual = [l.rstrip()]
         else:
             parrafo_actual.append(stripped)
 
     if parrafo_actual:
-        partes.append(merge_adjacent_markdown_links(" ".join(parrafo_actual)))
+        partes.append(_limpiar(" ".join(parrafo_actual)))
 
     return "\n".join(partes)
 

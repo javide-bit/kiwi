@@ -13,6 +13,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 import fitz  # PyMuPDF
 
@@ -290,6 +291,45 @@ class TestMejorasV2(unittest.TestCase):
         except tk.TclError:
             pass
 
+    def test_tema_nativo_si_falla_el_catalogo_de_mensajes(self):
+        import kiwi_app
+
+        app = kiwi_app.KiwiAppGUI.__new__(kiwi_app.KiwiAppGUI)
+        app.root = Mock()
+        app.dark_mode = False
+        app.root.tk.call.side_effect = kiwi_app.tk.TclError("can't find package msgcat")
+        optional = Mock(Style=Mock(instance=None))
+        with patch.object(kiwi_app, "HAS_TTKBOOTSTRAP", True), \
+                patch.object(kiwi_app, "ttkbootstrap", optional, create=True), \
+                patch.object(kiwi_app.ttk, "Style") as native:
+            app._setup_styles()
+
+        optional.Style.assert_not_called()
+        native.assert_called_once_with(app.root)
+        native.return_value.theme_use.assert_called_once_with("clam")
+        native.return_value.configure.assert_called()
+
+    def test_favicon_barra_tareas_y_ventanas(self):
+        import kiwi_app
+
+        app = kiwi_app.KiwiAppGUI.__new__(kiwi_app.KiwiAppGUI)
+        app.root = Mock()
+        fake_photo = Mock()
+        with patch.object(kiwi_app, "HAS_PIL", True), \
+                patch.object(kiwi_app.ImageTk, "PhotoImage", return_value=fake_photo):
+            app._load_icons()
+
+        app.root.iconbitmap.assert_any_call(kiwi_app.recurso("assets", "kiwi_logo.ico"))
+        app.root.iconbitmap.assert_any_call(default=kiwi_app.recurso("assets", "kiwi_logo.ico"))
+        self.assertGreaterEqual(len(app._icon_photos), 4)
+        app.root.iconphoto.assert_called_once()
+        self.assertIs(app.root.iconphoto.call_args.args[0], True)
+
+        if os.name == "nt":
+            with patch.object(kiwi_app.ctypes.windll.shell32, "SetCurrentProcessExplicitAppUserModelID") as set_id:
+                kiwi_app._configurar_identidad_barra_tareas()
+                set_id.assert_called_once_with(kiwi_app.APP_USER_MODEL_ID)
+
     def test_09_merge_adjacent_markdown_links(self):
         """Verifica la fusión de enlaces idénticos adyacentes generados por saltos de línea."""
         from pdfmd.render import merge_adjacent_markdown_links
@@ -301,6 +341,16 @@ class TestMejorasV2(unittest.TestCase):
         texto_triple = "[The](https://test.org) [Disinformation](https://test.org) [Landscape](https://test.org)"
         res_triple = merge_adjacent_markdown_links(texto_triple)
         self.assertEqual(res_triple, "[The Disinformation Landscape](https://test.org)")
+
+        # Enlaces con paréntesis envueltos en <...>
+        con_par = (
+            "[Primavera](<https://es.wikipedia.org/wiki/Primavera_(2010-2012)>) "
+            "[Árabe](<https://es.wikipedia.org/wiki/Primavera_(2010-2012)>)"
+        )
+        self.assertEqual(
+            merge_adjacent_markdown_links(con_par),
+            "[Primavera Árabe](<https://es.wikipedia.org/wiki/Primavera_(2010-2012)>)",
+        )
 
         # Enlaces distintos no deben fusionarse
         distintos = "[Uno](https://uno.com) [Dos](https://dos.com)"

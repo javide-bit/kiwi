@@ -1,9 +1,8 @@
 @echo off
 REM ===========================================================
-REM  KIWI - Compilacion de ejecutables portables autocontenidos
-REM    deploy\v<version>\KIWI.exe      -> interfaz grafica
-REM    deploy\v<version>\KIWI-cli.exe  -> linea de comandos
-REM  Incluyen Python, dependencias y OCR en espanol: no hace
+REM  KIWI - Compilacion del ejecutable grafico portable
+REM    deploy\v<version>\KIWI.exe
+REM  Incluye Python, dependencias y OCR en espanol: no hace
 REM  falta instalar nada en el equipo destino.
 REM ===========================================================
 

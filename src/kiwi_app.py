@@ -79,7 +79,8 @@ from htmlmd.batch import (
 )
 from htmlmd.fetch import ErrorDeDescarga, es_url
 
-APP_VERSION = "2.0"
+APP_VERSION = "2.1"
+APP_USER_MODEL_ID = "KIWI.SuiteDocumental.App"
 BLOQUE = 1024 * 1024  # 1 MB por lectura al hashear
 # Portable: compilado con PyInstaller, la config vive junto al .exe.
 CONFIG_PATH = (
@@ -1056,6 +1057,12 @@ class MarkdownViewerWindow(tk.Toplevel):
         self.minsize(640, 420)
         bg = "#162420" if self.dark_mode else "#f5f9f7"
         self.configure(bg=bg)
+        ico_path = recurso("assets", "kiwi_logo.ico")
+        if os.path.exists(ico_path):
+            try:
+                self.iconbitmap(ico_path)
+            except Exception:
+                pass
 
         self._build_ui()
         self._load_file()
@@ -1312,11 +1319,20 @@ class KiwiAppGUI:
         # ttkbootstrap.Style es un singleton atado a la primera raíz Tk del proceso y no
         # admite rehacerse: con otra raíz (solo pasa en pruebas) se usa el tema 'clam'.
         previo = ttkbootstrap.Style.instance if HAS_TTKBOOTSTRAP else None
+        style = None
         if HAS_TTKBOOTSTRAP and (previo is None or previo.master is self.root):
-            style = ttkbootstrap.Style()
-            style.theme_use("minty-dark" if self.dark_mode else "minty-light")
-        else:
-            style = ttk.Style()
+            try:
+                self.root.tk.call("package", "require", "msgcat")
+                if self.root.tk.call("info", "commands", "::msgcat::mcmset"):
+                    bootstrap_style = ttkbootstrap.Style()
+                    bootstrap_style.theme_use("minty-dark" if self.dark_mode else "minty-light")
+                    style = bootstrap_style
+            except tk.TclError:
+                # El tema es opcional. Una instalación incompleta de Tcl no
+                # debe impedir abrir KIWI cuando el tema nativo está disponible.
+                pass
+        if style is None:
+            style = ttk.Style(self.root)
             style.theme_use("clam")
         p = self._palette()
 
@@ -1428,6 +1444,7 @@ class KiwiAppGUI:
 
     def _load_icons(self):
         self.logo_img = None
+        self._icon_photos = []
         ico_path = recurso("assets", "kiwi_logo.ico")
         png_path = recurso("assets", "kiwi_logo.png")
 
@@ -1436,14 +1453,33 @@ class KiwiAppGUI:
                 self.root.iconbitmap(ico_path)
             except Exception:
                 pass
+            try:
+                self.root.iconbitmap(default=ico_path)
+            except Exception:
+                pass
 
         if HAS_PIL and os.path.exists(png_path):
             try:
-                pil_img = Image.open(png_path)
-                pil_img = pil_img.resize((48, 48), Image.Resampling.LANCZOS)
-                self.logo_img = ImageTk.PhotoImage(pil_img)
+                with Image.open(png_path) as src_img:
+                    base_rgba = src_img.convert("RGBA")
+                    self.logo_img = ImageTk.PhotoImage(
+                        base_rgba.resize((48, 48), Image.Resampling.LANCZOS)
+                    )
+                    for sz in (64, 48, 32, 16):
+                        self._icon_photos.append(
+                            ImageTk.PhotoImage(base_rgba.resize((sz, sz), Image.Resampling.LANCZOS))
+                        )
+                if self._icon_photos:
+                    self.root.iconphoto(True, *self._icon_photos)
             except Exception:
                 self.logo_img = None
+        elif os.path.exists(png_path):
+            try:
+                fallback_icon = tk.PhotoImage(file=png_path)
+                self._icon_photos.append(fallback_icon)
+                self.root.iconphoto(True, fallback_icon)
+            except Exception:
+                pass
 
     def _build_kpi_cards(self, parent):
         self.f_kpi = tk.Frame(parent, bg=self.c_bg)
@@ -3339,8 +3375,19 @@ class KiwiAppGUI:
 # --------------------------------------------------------------------------
 # CLI y Punto de Entrada Principal
 # --------------------------------------------------------------------------
+def _configurar_identidad_barra_tareas():
+    """Fija un AppUserModelID en Windows para mostrar el favicon propio de KIWI en la barra de tareas."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
+
+
 def launch_gui():
     if os.name == "nt":
+        _configurar_identidad_barra_tareas()
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
@@ -3458,6 +3505,8 @@ def build_parser():
     p_web.add_argument("--pagina-completa", action="store_true",
                        help="No poda menús ni pies: convierte la página entera")
     p_web.add_argument("--timeout", type=float, default=20.0, metavar="SEG")
+    p_web.add_argument("--user-agent", default=WebOptions().user_agent,
+                       help="Cabecera User-Agent para las descargas HTTP")
     p_web.add_argument("--insecure", action="store_true",
                        help="No verificar el certificado TLS. Usar solo con motivo")
     p_web.add_argument("--pausa", type=float, default=1.0, metavar="SEG",
@@ -3628,6 +3677,7 @@ def _cli_web(args):
         quitar_cromo=not args.pagina_completa,
         solo_cuerpo=not args.pagina_completa,
         timeout=args.timeout,
+        user_agent=getattr(args, "user_agent", WebOptions().user_agent),
         verificar_tls=not args.insecure,
     )
     log = lambda m: print(m, file=sys.stderr)
@@ -3728,6 +3778,11 @@ def main(argv=None):
     parser = build_parser()
     argv = _normalizar_argv(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
+
+    if sys.platform == "win32" and args.command and not getattr(args, "gui", False):
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
 
     if getattr(args, "check_ocr", False):
         return _cli_check_ocr()

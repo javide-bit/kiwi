@@ -1,11 +1,10 @@
 """
-build_exe.py - Compila KIWI en ejecutables portables y autocontenidos:
+build_exe.py - Compila el ejecutable gráfico y portable de KIWI:
 
-    deploy/v<versión>/KIWI.exe      interfaz gráfica
-    deploy/v<versión>/KIWI-cli.exe  línea de comandos
+    deploy/v<versión>/KIWI.exe
 
-Cada .exe es un único archivo con Python, Tk, PyMuPDF, Pillow, tkinterdnd2, ttkbootstrap,
-los logos y un Tesseract OCR mínimo con idioma español (vendor/tessdata). No necesita nada
+El .exe es un único archivo con Python, Tk, PyMuPDF, Pillow, tkinterdnd2, ttkbootstrap,
+los logos y Tesseract OCR con español (vendor/tessdata) e inglés si está instalado al compilar. No necesita nada
 instalado en el equipo destino. La única función que usa la red es la descarga de páginas
 por URL del conversor web, y solo cuando el usuario pega una URL.
 
@@ -48,7 +47,7 @@ def dlls_necesarias(exe: str) -> set:
 
 
 def preparar_tesseract() -> str:
-    """Monta en tools/.build/tesseract: tesseract.exe + DLLs + tessdata del proyecto (solo español)."""
+    """Monta el ejecutable de OCR, sus DLL y los modelos locales de idioma."""
     exe = os.path.join(TESSERACT_SRC, "tesseract.exe")
     if not os.path.isfile(exe):
         sys.exit(f"[!] No se encuentra {exe}. Instala Tesseract en esta máquina para compilar.")
@@ -58,19 +57,42 @@ def preparar_tesseract() -> str:
     shutil.copy2(exe, destino)
     for dll in dlls_necesarias(exe):
         shutil.copy2(os.path.join(TESSERACT_SRC, dll), destino)
-    shutil.copytree(os.path.join(ROOT, "vendor", "tessdata"), os.path.join(destino, "tessdata"))
+    tessdata_destino = os.path.join(destino, "tessdata")
+    shutil.copytree(os.path.join(ROOT, "vendor", "tessdata"), tessdata_destino)
+    ingles = os.path.join(TESSERACT_SRC, "tessdata", "eng.traineddata")
+    if os.path.isfile(ingles):
+        shutil.copy2(ingles, tessdata_destino)
     return destino
 
 
-def compilar(nombre: str, ventana: bool, version: str, tesseract_dir: str) -> None:
+def binarios_openssl_python() -> list[str]:
+    """Fija las DLL de _ssl en la raíz del paquete y deja las de OCR en tesseract/."""
+    import _ssl
+
+    carpeta = os.path.dirname(_ssl.__file__)
+    nombres = sorted(dlls_necesarias(_ssl.__file__))
+    return [f"--add-binary={os.path.join(carpeta, nombre)};."
+            for nombre in nombres if nombre.lower().startswith(("libcrypto", "libssl"))]
+
+
+def modulos_tcl_python() -> list[str]:
+    """Incluye los módulos de Tcl que viven junto a su biblioteca principal."""
+    from _tkinter import TCL_VERSION
+
+    directorio = f"tcl{TCL_VERSION.split('.')[0]}"
+    ruta = os.path.join(sys.base_prefix, "tcl", directorio)
+    return [f"--add-data={ruta};{directorio}"] if os.path.isdir(ruta) else []
+
+
+def compilar(version: str, tesseract_dir: str) -> None:
     cmd = [
         sys.executable, "-m", "PyInstaller",
-        "--noconfirm", "--clean", "--onefile",
-        "--windowed" if ventana else "--console",
-        f"--name={nombre}",
+        "--noconfirm", "--clean", "--onefile", "--windowed", "--name=KIWI",
         f"--icon={os.path.join(SRC, 'assets', 'kiwi_logo.ico')}",
         f"--add-data={os.path.join(SRC, 'assets')};assets",
         f"--add-data={tesseract_dir};tesseract",
+        *binarios_openssl_python(),
+        *modulos_tcl_python(),
         "--collect-all=tkinterdnd2",
         "--collect-all=ttkbootstrap",
         # pymupdf importa pymupdf.layout si está instalado; KIWI no lo usa y en el
@@ -83,17 +105,16 @@ def compilar(nombre: str, ventana: bool, version: str, tesseract_dir: str) -> No
         f"--specpath={WORK}",
         os.path.join(SRC, "kiwi_app.py"),
     ]
-    print(f"\n[*] Compilando {nombre}.exe ...")
+    print("\n[*] Compilando KIWI.exe ...")
     if subprocess.run(cmd, cwd=ROOT).returncode != 0:
-        sys.exit(f"[!] Falló la compilación de {nombre}.exe")
+        sys.exit("[!] Falló la compilación de KIWI.exe")
 
 
 def main():
     version = app_version()
     tesseract_dir = preparar_tesseract()
-    compilar("KIWI", True, version, tesseract_dir)
-    compilar("KIWI-cli", False, version, tesseract_dir)
-    print(f"\n[OK] Ejecutables portables en {os.path.join(ROOT, 'deploy', f'v{version}')}")
+    compilar(version, tesseract_dir)
+    print(f"\n[OK] Ejecutable portable en {os.path.join(ROOT, 'deploy', f'v{version}', 'KIWI.exe')}")
 
 
 if __name__ == "__main__":

@@ -95,6 +95,7 @@ class PageText:
     enlaces_huerfanos: List[str] = field(default_factory=list)  # URLs sin texto que anclar
     ocr_aplicado: bool = False      # True si el contenido de la pagina viene de OCR
     fin_de_portada: bool = False    # Primera pagina de cuerpo tras los creditos
+    citas: List[Tuple[Tuple[float, float, float, float], int, int]] = field(default_factory=list)
 
     @classmethod
     def from_pymupdf_dict(cls, page_dict: dict, page_num: int = 1) -> "PageText":
@@ -130,9 +131,17 @@ class PageText:
                         txt = normalizar_texto_pdf(s.get("text", ""))
                         flags = s.get("flags", 0)
                         font = s.get("font", "").lower()
-                        bold = bool(flags & 2 or "bold" in font or "black" in font or "heavy" in font)
-                        italic = bool(flags & 1 or "italic" in font or "oblique" in font)
-                        mono = any(m in font for m in ("courier", "consolas", "menlo", "monaco", "inconsolata", "mono", "code"))
+                        # Flags de PyMuPDF: 1=superscript, 2=italic, 4=serifed, 8=monospaced, 16=bold
+                        bold = bool(
+                            flags & 16
+                            or "bold" in font or "black" in font or "heavy" in font
+                            or "semibold" in font or "demi" in font
+                        )
+                        italic = bool(flags & 2 or "italic" in font or "oblique" in font)
+                        mono = bool(
+                            flags & 8
+                            or any(m in font for m in ("courier", "consolas", "menlo", "monaco", "inconsolata", "mono", "code"))
+                        )
                         size = float(s.get("size", 11.0))
                         span_bbox = tuple(s.get("bbox", (0, 0, 0, 0)))
                         total_chars += len(txt)

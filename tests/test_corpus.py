@@ -312,6 +312,18 @@ def test_url_guardada_motivo_escaso_y_proteccion_md():
         fm_s = leer_frontmatter(md_saved)
         assert fm_s["url_origen"] == "https://www.state.gov/report-2024"
 
+        # 1b. Comentario saved from url sin og:url conserva los guiones de la URL
+        html_saved_hyph = os.path.join(d, "guardado_guion.html")
+        with open(html_saved_hyph, "w", encoding="utf-8") as f:
+            f.write(
+                "<!-- saved from url=(0047)https://ejemplo.org/informe-con-guiones-2026 -->\n"
+                "<html><head><title>Informe</title></head><body><article><h1>Informe</h1><p>"
+                + ("Contenido analítico verificable del informe oficial. " * 20)
+                + "</p></article></body></html>"
+            )
+        md_hyph, _ = html_to_markdown(html_saved_hyph, os.path.join(d, "guardado_guion.md"))
+        assert leer_frontmatter(md_hyph)["url_origen"] == "https://ejemplo.org/informe-con-guiones-2026"
+
         # 2. Motivo específico de contenido escaso (cookie wall) y protección de .md previo completo
         md_dest = os.path.join(d, "protegido.md")
         with open(md_dest, "w", encoding="utf-8") as f:

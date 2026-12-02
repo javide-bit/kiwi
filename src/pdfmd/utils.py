@@ -664,7 +664,9 @@ def detectar_idioma(texto: str, por_defecto: str = "") -> str:
     """
     if not texto:
         return por_defecto
-    palabras = re.findall(r"[a-zA-Zaaeeiioouunncc]+", texto.lower())
+    plano = unicodedata.normalize("NFKD", texto.lower())
+    plano = "".join(c for c in plano if not unicodedata.combining(c))
+    palabras = re.findall(r"[a-z]+", plano)
     if len(palabras) < 40:
         return por_defecto
 

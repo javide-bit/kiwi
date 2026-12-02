@@ -12,6 +12,7 @@ volada dentro del cuerpo, ésta se sustituye por `[^N]`.
 
 import re
 from collections import Counter
+from dataclasses import replace
 from typing import Callable, List, Optional, Tuple
 
 from pdfmd.models import Block, Footnote, Line, Options, PageText, Span
@@ -34,6 +35,82 @@ FACTOR_TAMANO_NOTA = 0.92
 
 # La llamada volada es bastante más pequeña que el texto que la rodea
 FACTOR_TAMANO_LLAMADA = 0.85
+
+_ENTRADA_BIBLIOGRAFICA = re.compile(r"^\s*(\d{1,4})\.[ \t]+(?=\S)")
+_VOLADOS = re.compile(r"\s*\d{1,4}(?:\s+\d{1,4})*\s*")
+
+
+def _insertar_ancla(line: Line, offset: int, number: int) -> None:
+    for i, span in enumerate(line.spans):
+        if offset <= len(span.text):
+            # El marcador numérico inicial ("1. ") no debe quedar envuelto en el enlace del título,
+            # ya que rompería el reconocimiento de ítem numerado al renderizar.
+            for j in range(i):
+                if line.spans[j].link:
+                    line.spans[j] = replace(line.spans[j], link="")
+            prefix = replace(span, text=span.text[:offset], link="")
+            suffix = replace(span, text=span.text[offset:])
+            anchor = Span(text=f'<a id="referencia-{number}"></a>', size=span.size)
+            line.spans[i:i + 1] = [prefix, anchor, suffix]
+            return
+        offset -= len(span.text)
+
+
+def enlazar_bibliografia(pages: List[PageText]) -> int:
+    """Enlaza las llamadas con las entradas que el PDF identifica por página y número."""
+    destinations = {(n, page_num) for page in pages for _, n, page_num in page.citas}
+    if not destinations:
+        return 0
+
+    entries = {}
+    for page in pages:
+        for block in page.blocks:
+            for line in block.lines:
+                match = _ENTRADA_BIBLIOGRAFICA.match(line.text())
+                if match:
+                    key = (int(match[1]), page.page_num)
+                    if key in destinations:
+                        entries.setdefault(key, (block, line, match.end()))
+
+    used = set()
+    linked = 0
+    for page in pages:
+        citations = [c for c in page.citas if c[1:] in entries]
+        for block in page.blocks:
+            for line in block.lines:
+                for i, span in enumerate(line.spans):
+                    if not _VOLADOS.fullmatch(span.text):
+                        continue
+                    x0, y0, x1, y1 = span.bbox
+                    targets = {}
+                    for citation in citations:
+                        (left, top, right, bottom), number, target_page = citation
+                        if x0 - 2 <= (left + right) / 2 <= x1 + 2 and y0 - 2 <= (top + bottom) / 2 <= y1 + 2:
+                            targets[number] = citation
+                    if not targets:
+                        continue
+
+                    def link_number(match):
+                        nonlocal linked
+                        number = int(match[0])
+                        citation = targets.get(number)
+                        if citation is None:
+                            return match[0]
+                        used.add(citation[1:])
+                        citations.remove(citation)
+                        linked += 1
+                        return f"[{match[0]}](#referencia-{number})"
+
+                    text = re.sub(r"\d+", link_number, span.text)
+                    if text != span.text:
+                        line.spans[i] = replace(span, text=text, bold=False, italic=False, monospace=False, link="")
+
+    for number, page_num in used:
+        block, line, offset = entries[(number, page_num)]
+        # La separación entre columnas de referencias no forma una tabla.
+        block.block_type = "bibliography"
+        _insertar_ancla(line, offset, number)
+    return linked
 
 
 def normalizar_marcador(texto: str) -> str:
@@ -159,6 +236,14 @@ def process_footnotes(
     if not options.detect_footnotes:
         return []
 
+    bibliografia = enlazar_bibliografia(pages)
+    if bibliografia:
+        if log_cb:
+            log_cb(f"Llamadas enlazadas a la bibliografía del PDF: {bibliografia}")
+        # La numeración del cuerpo puede pertenecer a tablas o genealogías.
+        # Con destinos explícitos se conserva el resto en su posición original.
+        return []
+
     if body_size is None:
         body_size = tamano_de_cuerpo(pages)
 
@@ -198,9 +283,9 @@ def process_footnotes(
                 # acabaría pegado al final del texto de la nota.
                 if is_page_number_line(continuacion) or continuacion in recurrentes:
                     continue
-                # Continuación de la nota anterior: se une con un espacio
-                if continuacion.endswith("-"):
-                    actual.texto += continuacion[:-1]
+                # Continuación de la nota anterior: si la línea previa acaba en guión de corte, unir sin espacio
+                if actual.texto.endswith("-") and len(actual.texto) > 1 and actual.texto[-2].isalpha():
+                    actual.texto = actual.texto[:-1] + continuacion
                 else:
                     actual.texto = f"{actual.texto} {continuacion}".strip()
                 consumidas.add(id(linea))

@@ -1,4 +1,4 @@
-# 🥝 KIWI — Suite Inteligente de PDFs y Conversión a Markdown
+# 🥝 KIWI v2.1 — Suite Inteligente de PDFs y Conversión a Markdown
 
 <p align="center">
   <img src="src/assets/kiwi_logo.png" alt="KIWI Mascot" width="180"/>
@@ -30,10 +30,10 @@
 - **Extracción Estructurada**: Detecta jerarquías de títulos (`#`, `##`, `###`) basadas en el tamaño de fuente y estilo.
 - **Detección de Tablas**: Tablas nativas del PDF y regiones alineadas por espacios, convertidas a tablas Markdown estándar (`| Col 1 | Col 2 |`).
 - **Ecuaciones LaTeX**: Las fórmulas completas se emiten como bloque `$$…$$`; los símbolos sueltos dentro de un párrafo se envuelven en línea (`$\alpha$`) sin romper la prosa.
-- **Exportación de Imágenes**: Guarda las imágenes del PDF en una subcarpeta `_assets/` vinculada, reutilizando un único fichero para logotipos y marcas de agua repetidos.
-- **Limpieza de Encabezados/Pies**: Elimina cabeceras, pies recurrentes y numeraciones de página sueltas.
-- **Listas Normalizadas**: Convierte viñetas tipográficas (`•`, `▪`, `–`) en sintaxis Markdown y agrupa los elementos en una sola lista.
-- **Notas al pie**: Se recolectan del pie del PDF y se emiten al final del documento en sintaxis Markdown nativa (`[^1]`), renumeradas de corrido y enlazadas en ambos sentidos con su llamada en el texto.
+- **Exportación de Imágenes**: Guarda un recorte renderizado de lo que se ve en la página, incluidas las capas que cubren la imagen, en una subcarpeta `_assets/`. Los recortes idénticos se reutilizan. El contenido visible de cada recorte requiere revisión antes de compartirlo.
+- **Limpieza de Encabezados/Pies e Impresiones Web**: Elimina cabeceras, pies recurrentes, numeraciones de página sueltas y, en impresiones web de navegador, separa el artículo de avisos editoriales, tarjetas relacionadas y bloques patrocinados (tanto con Tesseract como con OCRmyPDF).
+- **Listas Normalizadas**: Convierte viñetas tipográficas (`•`, `▪`, `–`, `--`) en sintaxis Markdown y agrupa los elementos en una sola lista.
+- **Notas al pie y Bibliografía**: Se recolectan del pie del PDF y se emiten al final del documento en sintaxis Markdown nativa (`[^1]`), renumeradas de corrido y enlazadas en ambos sentidos con su llamada en el texto; cuando el PDF enlaza destinos bibliográficos explícitos (`cite_note-*`), se enlazan directamente mediante anclas `#referencia-N`.
 - **Citabilidad**: Marcador `<!-- p.7 -->` al inicio de cada página con el número real del PDF, en comentario HTML para no ensuciar el render.
 - **Trazabilidad**: Frontmatter con URL de origen, fecha de captura y **SHA-256 del PDF**, que garantiza que el Markdown y el PDF siguen siendo el mismo documento.
 - **Ligaduras deshechas**: Convierte `ﬁ`, `ﬂ`, `ﬃ` en sus letras reales, sin lo cual el Markdown no sería buscable.
@@ -84,6 +84,7 @@ python src/kiwi_app.py
 ```
 
 La interfaz incluye características visuales y operativas avanzadas:
+- **🖼️ Identidad Visual y Favicon Nativo**: Icono de KIWI integrado en la barra de título, ventanas secundarias y barra de tareas de Windows (`AppUserModelID` dedicado + icono multirresolución `kiwi_logo.ico` / `kiwi_logo.png`).
 - **🌓 Modo Oscuro Completo**: Conmutador Dark/Light en la cabecera que recolorea toda la aplicación, widgets nativos, tablas, árbol de tareas y visor Markdown.
 - **📊 Tarjetas KPI de Métricas**: Monitorización en vivo en la cabecera con recuento de Documentos procesados, Páginas/URLs, Elementos ricos (tablas/imágenes) y Tiempo transcurrido.
 - **🗂️ Cola Interactiva de Tareas**: Tabla interactiva (`ttk.Treeview`) con estados en vivo (`⏳ En cola`, `⚙️ Procesando`, `✅ Generado`, `⏭️ Omitido`, `❌ Error`), clic derecho y doble clic para ver el Markdown resultante.
@@ -158,12 +159,6 @@ frontmatter completo y reanudación; se guarda en la configuración.
 python src/kiwi_app.py convert "C:\corpus\POR PROCESAR" --lote "C:\corpus\markdown"
 ```
 
-También desde el ejecutable, sin Python instalado:
-
-```bash
-KIWI-cli.exe convert "C:\corpus\POR PROCESAR" --lote "C:\corpus\markdown"
-```
-
 Recorre el árbol de carpetas, convierte todos los PDF a la carpeta de salida con
 nombre en slug ASCII y deja un `manifiesto_conversion.tsv`. Relanzar el mismo
 comando continúa donde se quedó; con `--no-reanudar` se reconvierte todo.
@@ -233,17 +228,13 @@ Opciones de recolección: `--simulacro`, `--sin-dedup`, `--replicar`,
 
 ## 🏗️ Compilación a ejecutable
 
-Doble clic en **`compilar_exe.bat`** (o `python tools/build_exe.py`) genera en `deploy/v<versión>/`:
+Doble clic en **`compilar_exe.bat`** (o `python tools/build_exe.py`) genera
+`deploy/v<versión>/KIWI.exe` con la interfaz gráfica.
 
-| Ejecutable | Uso | Consola |
-|---|---|---|
-| `KIWI.exe` | Interfaz gráfica, para repartir a usuarios finales | No |
-| `KIWI-cli.exe` | Mismos subcomandos `convert` / `web` / `collect` que el script | Sí |
-
-Ambos son **autocontenidos** (~118 MB, un único archivo cada uno): incluyen Python, PyMuPDF,
-Pillow, Tkinter, ttkbootstrap, tkinterdnd2, los logos y un **Tesseract OCR mínimo con
-español** (`vendor/tessdata/spa.traineddata`). No requieren nada instalado en el equipo
-destino: se copian a un USB y se ejecutan. La configuración (`kiwi_config.json`) se guarda
+El ejecutable es **autocontenido** e incluye Python, PyMuPDF, Pillow, Tkinter,
+ttkbootstrap, tkinterdnd2, los logos y **Tesseract OCR con español**
+(`vendor/tessdata/spa.traineddata`). Se puede ejecutar desde un USB sin instalar
+dependencias. La configuración (`kiwi_config.json`) se guarda
 junto al `.exe`. El primer arranque tarda unos segundos porque el formato *onefile* se
 descomprime en una carpeta temporal.
 
@@ -298,12 +289,13 @@ kiwi/
 │   ├── htmlmd/               # Conversor web -> Markdown (solo biblioteca estándar)
 │   └── assets/               # Logotipo e icono (se empaquetan en el .exe)
 ├── tests/                    # run_tests.py y las suites test_*.py
-├── tools/build_exe.py        # Compilación de KIWI.exe y KIWI-cli.exe
+├── tools/build_exe.py        # Compilación del ejecutable gráfico KIWI.exe
 ├── vendor/tessdata/          # Idioma español de Tesseract para el OCR embebido
-├── deploy/vX.Y/              # Ejecutables generados (no versionado; no editar a mano)
+├── deploy/vX.Y/              # Ejecutable generado (no versionado; no editar a mano)
+├── _archivo/                 # Versiones y artefactos archivados (no versionado)
 ├── KIWI.bat                  # Lanzador gráfico (Python del sistema o .venv)
 ├── recolectar_pdf.bat        # Lanzador por consola del recolector
-├── compilar_exe.bat          # Genera los ejecutables portables
+├── compilar_exe.bat          # Genera el ejecutable portable KIWI.exe
 ├── requirements.txt          # Dependencias
 ├── LICENSE                   # Licencia MIT
 └── README.md                 # Documentación

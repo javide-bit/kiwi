@@ -40,7 +40,7 @@ _RE_ESPACIOS = re.compile(r"\s+")
 _RE_ENLACE_MD = re.compile(r"\]\(|<https?://")
 _RE_LENGUAJE = re.compile(r"(?:language|lang|highlight)[-_]([A-Za-z0-9+#]+)", re.IGNORECASE)
 _RE_SAVED_FROM_URL = re.compile(
-    r"saved from url=(?:\(\d+\))?\s*(https?://[^\s>\"'\-]+)", re.IGNORECASE
+    r"saved from url=(?:\(\d+\))?\s*(https?://(?:(?!-->)[^\s>\"'])+)", re.IGNORECASE
 )
 _RE_SAVEPAGE_URL = re.compile(
     r'(?:data-)?savepage-url\s*=\s*["\'](https?://[^"\']+)["\']', re.IGNORECASE

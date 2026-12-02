@@ -28,14 +28,11 @@ urls_*.txt
 urls_*.md
 *.zip
 
-# Artefactos de compilacion (PyInstaller)
-build/
-dist/
-*.spec
-
 # Compilacion (deploy/ = ejecutables generados; tools/.build = temporales de PyInstaller)
 deploy/
+_archivo/
 tools/.build/
 build/
 dist/
 *.spec
+kiwi_config.json

@@ -15,6 +15,7 @@ from pdfmd.models import Options
 from pdfmd.render import render_document
 from pdfmd.tables import process_tables
 from pdfmd.transform import marcar_fin_de_portada, transform_pages
+from pdfmd.web_print import limpiar_impresion_web
 
 
 _RE_TITULO_BASURA = re.compile(
@@ -94,6 +95,10 @@ def pdf_to_markdown(
             log_cb("No se pudo extraer contenido del PDF.")
         return ""
 
+    impresion_web = opts.remove_headers_footers and limpiar_impresion_web(pages, metadata)
+    if impresion_web and log_cb:
+        log_cb("Impresión web reconocida. Cabeceras y publicidad separadas del artículo.")
+
     # 2. Notas al pie. Va PRIMERO a propósito: retira las líneas de la franja
     #    inferior antes de que la limpieza de cabeceras/pies y la supresión de
     #    numeración de página (paso 4) puedan confundirlas con ruido y borrarlas.
@@ -120,7 +125,7 @@ def pdf_to_markdown(
         metadata.title = titulo_del_cuerpo(pages) or ""
 
     # Marca de separación entre créditos y cuerpo (tras conocer los títulos)
-    if opts.mark_cover_end:
+    if opts.mark_cover_end and not impresion_web:
         pages = marcar_fin_de_portada(pages, options=opts, log_cb=log_cb)
 
     _check_cancel(cancel_event, "Operación cancelada por el usuario.")

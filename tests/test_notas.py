@@ -13,7 +13,11 @@ import tempfile
 import pymupdf as fitz
 
 from pdfmd import Options, pdf_to_markdown
-from pdfmd.footnotes import normalizar_marcador
+from pdfmd.footnotes import normalizar_marcador, process_footnotes
+from pdfmd.models import Block, Line, PageText, Span
+from pdfmd.render import render_document
+from pdfmd.tables import process_tables
+from pdfmd.transform import marcar_fin_de_portada
 from pdfmd.utils import sha256_fichero, slugify
 
 
@@ -116,6 +120,40 @@ def test_modo_degradado_sin_llamada():
         print("  -> PASSED: modo degradado sin llamada")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def test_citas_pdf_enlazan_la_bibliografia_sin_extraer_genealogia():
+    options = Options(include_frontmatter=False)
+    body = Block(lines=[Line([Span("Dato documentado.", size=12),
+                              Span("1 2", size=10, bbox=(160, 96, 177, 110))])])
+    genealogy = Block(lines=[Line([Span("1. Antepasado de ejemplo", size=9)], (90, 721, 234, 735))])
+    reference = Block(lines=[
+        Line([Span("1. Artículo consultado.", link="https://ejemplo.org/1")]),
+        Line([Span("2. Otra fuente.", link="https://ejemplo.org/2")]),
+    ])
+    pages = [PageText(blocks=[body, genealogy],
+                      citas=[((160, 96, 166, 110), 1, 2), ((171, 96, 178, 110), 2, 2)]),
+             PageText(blocks=[reference], page_num=2)]
+    assert process_footnotes(pages, options) == []
+    process_tables(pages, options)
+    md = render_document(pages, "referencias.md", options=options)
+    assert "][" not in md
+    assert "[1.](" not in md and "[2.](" not in md
+    for n in (1, 2):
+        assert f"[{n}](#referencia-{n})" in md
+        assert f'{n}. <a id="referencia-{n}"></a>' in md
+    assert '\n2. <a id="referencia-2"></a>' in md, "Cada referencia debe comenzar en su propia línea"
+    assert "Antepasado de ejemplo" in md and "Notas sin ancla" not in md
+
+
+def test_isbn_citado_en_el_cuerpo_no_marca_portada():
+    def page(text, n):
+        return PageText(blocks=[Block(lines=[Line([Span(text)])])], page_num=n)
+
+    prose = "Material del capítulo con un párrafo de extensión suficiente para la prueba. " * 8
+    pages = [page(prose, 1), page("ISBN: 84-000-0000-0", 2), page(prose, 3)]
+    marcar_fin_de_portada(pages, Options())
+    assert not any(p.fin_de_portada for p in pages)
 
 
 def test_limpieza_no_se_come_las_notas():
@@ -281,6 +319,8 @@ def run_all():
     test_notas_basicas_y_renumeracion()
     test_nota_multilinea()
     test_modo_degradado_sin_llamada()
+    test_citas_pdf_enlazan_la_bibliografia_sin_extraer_genealogia()
+    test_isbn_citado_en_el_cuerpo_no_marca_portada()
     test_limpieza_no_se_come_las_notas()
     test_marcadores_de_pagina()
     test_frontmatter_procedencia()

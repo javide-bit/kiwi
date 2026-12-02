@@ -4,6 +4,7 @@ pdfmd.extract — Extracción avanzada de contenido de PDFs usando PyMuPDF y sop
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -255,7 +256,9 @@ def run_tesseract_on_page(page: fitz.Page, lang: str = "eng") -> Optional[PageTe
                 lines_out.append(Line(spans=spans, bbox=(x0, y0, x1, y1)))
                 total_chars += sum(len(s.text) for s in spans)
             if lines_out:
-                out_blocks.append(Block(lines=lines_out, block_type="text", page_num=page.number + 1))
+                bbox = (min(l.bbox[0] for l in lines_out), min(l.bbox[1] for l in lines_out),
+                        max(l.bbox[2] for l in lines_out), max(l.bbox[3] for l in lines_out))
+                out_blocks.append(Block(lines=lines_out, bbox=bbox, page_num=page.number + 1))
 
         return PageText(
             blocks=out_blocks,
@@ -451,6 +454,21 @@ def detectar_raya_de_notas(page: fitz.Page) -> float:
     return mejor
 
 
+def extraer_citas(page: fitz.Page) -> list:
+    """Recoge destinos de bibliografía identificados por el propio PDF."""
+    citas = []
+    try:
+        links = page.get_links()
+    except (RuntimeError, ValueError):
+        return citas
+    for link in links:
+        target = re.fullmatch(r"cite_note-(?:.*-)?(\d+)", link.get("nameddest") or "")
+        rect = link.get("from")
+        if target and link.get("page", -1) >= 0 and rect is not None and rect.height >= 1:
+            citas.append((tuple(rect), int(target[1]), link["page"] + 1))
+    return citas
+
+
 def diagnosticar_capa_texto(pages: List[PageText], metadata: DocumentMetadata,
                             options: Options, motor_ocr: str = "",
                             log_cb: Optional[Callable[[str], None]] = None) -> None:
@@ -534,40 +552,34 @@ def diagnosticar_capa_texto(pages: List[PageText], metadata: DocumentMetadata,
         metadata.idioma = detectar_idioma(muestra)
 
 
-def _is_relevant_image(image_bytes: Optional[bytes], options: Options,
-                       width: int = 0, height: int = 0,
-                       page_bbox: Optional[Tuple[float, float, float, float]] = None) -> bool:
+def _is_relevant_image(options: Options, width: int, height: int, clip: fitz.Rect) -> bool:
     """Descarta imágenes triviales (separadores, viñetas, barras alargadas y artefactos de pocos px)."""
-    if not image_bytes:
-        return False
+    return (min(width, height) >= options.min_image_side
+            and max(width, height) / max(1, min(width, height)) <= options.max_image_aspect_ratio
+            and min(clip.width, clip.height) >= 15.0
+            and clip.get_area() >= options.min_image_area_points
+            and max(clip.width, clip.height) / min(clip.width, clip.height) <= options.max_image_aspect_ratio)
 
-    # 1. Filtro por dimensiones en píxeles (criterio principal si se conocen)
-    if width and height:
-        if width < options.min_image_side or height < options.min_image_side:
-            return False
-        aspect = max(width, height) / max(1, min(width, height))
-        if aspect > options.max_image_aspect_ratio:
-            return False
-    else:
-        # Si no constan dimensiones en píxeles, recurrir al peso en bytes
-        if len(image_bytes) < options.min_image_bytes:
-            return False
 
-    # 3. Filtro por dimensiones en puntos de página
-    if page_bbox and any(page_bbox):
-        bx0, by0, bx1, by1 = page_bbox
-        w_pt = max(0.0, bx1 - bx0)
-        h_pt = max(0.0, by1 - by0)
-        if w_pt > 0 and h_pt > 0:
-            if w_pt < 15.0 or h_pt < 15.0:
-                return False
-            if (w_pt * h_pt) < options.min_image_area_points:
-                return False
-            aspect_pt = max(w_pt, h_pt) / max(1.0, min(w_pt, h_pt))
-            if aspect_pt > options.max_image_aspect_ratio:
-                return False
-
-    return True
+def _visible_image_blocks(page: fitz.Page, options: Options, *, rotated_coordinates: bool) -> List[Block]:
+    """Exporta el área tal como se ve, incluidas las capas que cubren la imagen."""
+    blocks = []
+    seen = set()
+    for info in page.get_image_info():
+        source_bbox = fitz.Rect(info["bbox"])
+        clip = (source_bbox * page.rotation_matrix) & page.rect
+        bounds = tuple(clip)
+        if clip.is_empty or bounds in seen:
+            continue
+        if not _is_relevant_image(options, info["width"], info["height"], clip):
+            continue
+        seen.add(bounds)
+        image = page.get_pixmap(matrix=fitz.Matrix(2, 2), clip=clip, colorspace=fitz.csRGB, alpha=False)
+        bbox = clip if rotated_coordinates else clip * page.derotation_matrix
+        blocks.append(Block(block_type="image", image_bytes=image.tobytes("png"), image_ext="png",
+                            image_width=image.width, image_height=image.height,
+                            bbox=tuple(bbox), page_num=page.number + 1))
+    return blocks
 
 
 def extract_pages(
@@ -691,6 +703,16 @@ def _extract_pages_once(
             source_pdf = ocr_tmp_pdf
 
     doc = fitz.open(source_pdf)
+    orig_doc = None
+    if ocr_tmp_pdf and options.export_images:
+        try:
+            orig_doc = fitz.open(input_pdf)
+            if orig_doc.is_encrypted and pdf_password:
+                orig_doc.authenticate(pdf_password)
+        except Exception:
+            if orig_doc is not None:
+                orig_doc.close()
+                orig_doc = None
     try:
         if doc.is_encrypted:
             if pdf_password:
@@ -718,19 +740,21 @@ def _extract_pages_once(
 
             page = doc[idx]
             page_num = idx + 1
+            rotated_coordinates = False
             if log_cb:
                 log_cb(f"Extrayendo página {page_num}/{max_pages}...")
 
             if should_apply_ocr(page, options):
                 if log_cb:
                     log_cb(f"Aplicando OCR ({idioma_doc_ocr}) en página {page_num}...")
-                p_dict = page.get_text("dict")
+                p_dict = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
                 nativa_pt = PageText.from_pymupdf_dict(p_dict, page_num=page_num)
                 ocr_res = run_tesseract_on_page(page, lang=idioma_doc_ocr)
                 if ocr_res and ocr_res.blocks and (
                     ocr_res.char_count >= nativa_pt.char_count or options.ocr_mode == "tesseract"
                 ):
                     ocr_res.ocr_aplicado = True
+                    rotated_coordinates = True
                     pages_text.append(ocr_res)
                 else:
                     # Si la capa nativa de esa pagina tenia mas texto que el OCR, conservarla
@@ -748,7 +772,7 @@ def _extract_pages_once(
                 native_tables = extract_native_tables(page) if options.detect_tables else []
                 table_bboxes = [t[0] for t in native_tables]
 
-                p_dict = page.get_text("dict")
+                p_dict = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
                 page_text = PageText.from_pymupdf_dict(p_dict, page_num=page_num)
 
                 # Comparación con extracción alternativa (get_text("text")) si la capa dict pierde texto
@@ -759,15 +783,6 @@ def _extract_pages_once(
                         if bloques_alt:
                             page_text.blocks = bloques_alt
                             page_text.char_count = len(alt_txt)
-
-                # 2. Descartar imágenes irrelevantes o no solicitadas
-                page_text.blocks = [
-                    b for b in page_text.blocks
-                    if b.block_type != "image" or (
-                        options.export_images and _is_relevant_image(
-                            b.image_bytes, options, b.image_width, b.image_height, page_bbox=b.bbox)
-                    )
-                ]
 
                 # 3. Si se encontraron tablas nativas, reemplazar los bloques de texto coincidentes
                 if native_tables:
@@ -795,54 +810,6 @@ def _extract_pages_once(
                     filtered_blocks.sort(key=lambda blk: (blk.bbox[1], blk.bbox[0]))
                     page_text.blocks = filtered_blocks
 
-                # 4. Extracción de imágenes adicionales del documento si export_images está activo
-                if options.export_images:
-                    try:
-                        existing_bytes = {
-                            b.image_bytes for b in page_text.blocks
-                            if b.block_type == "image" and b.image_bytes
-                        }
-                        for img_item in page.get_images(full=True):
-                            xref = img_item[0]
-                            # Verificar si la imagen realmente se dibuja en esta página
-                            rects = page.get_image_rects(xref)
-                            if not rects:
-                                continue
-
-                            base_image = doc.extract_image(xref)
-                            if not base_image:
-                                continue
-                            img_bytes = base_image.get("image")
-                            img_ext = base_image.get("ext", "png")
-                            if img_bytes in existing_bytes:
-                                continue
-
-                            img_w = int(base_image.get("width", 0) or 0)
-                            img_h = int(base_image.get("height", 0) or 0)
-
-                            # Usar el rectángulo visual en la página
-                            prim_rect = rects[0]
-                            r_bbox = (float(prim_rect.x0), float(prim_rect.y0),
-                                      float(prim_rect.x1), float(prim_rect.y1))
-
-                            if not _is_relevant_image(img_bytes, options, img_w, img_h, page_bbox=r_bbox):
-                                continue
-
-                            existing_bytes.add(img_bytes)
-                            page_text.blocks.append(Block(
-                                block_type="image",
-                                image_bytes=img_bytes,
-                                image_ext=img_ext,
-                                image_width=img_w,
-                                image_height=img_h,
-                                bbox=r_bbox,
-                                page_num=page_num
-                            ))
-                        # Ordenar bloques por posición Y0 en la página para mantener flujo natural
-                        page_text.blocks.sort(key=lambda blk: (blk.bbox[1], blk.bbox[0]))
-                    except Exception:
-                        pass
-
                 # 5. Hipervinculos: se resuelven sobre los bbox originales, antes
                 #    de que la transformacion fusione o reordene las lineas.
                 if options.extract_links:
@@ -854,7 +821,20 @@ def _extract_pages_once(
                 if options.detect_footnotes:
                     page_text.rule_y = detectar_raya_de_notas(page)
 
+                if ocr_tmp_pdf:
+                    page_text.ocr_aplicado = True
+
                 pages_text.append(page_text)
+
+            if options.export_images:
+                current = pages_text[-1]
+                img_page = orig_doc[idx] if (orig_doc is not None and idx < len(orig_doc)) else page
+                current.blocks.extend(_visible_image_blocks(
+                    img_page, options, rotated_coordinates=rotated_coordinates))
+                current.blocks.sort(key=lambda block: (block.bbox[1], block.bbox[0]))
+
+            if options.detect_footnotes:
+                pages_text[-1].citas = extraer_citas(page)
 
             if progress_cb:
                 progress_cb(page_num, max_pages)
@@ -868,6 +848,8 @@ def _extract_pages_once(
 
         return pages_text, metadata
     finally:
+        if orig_doc is not None:
+            orig_doc.close()
         doc.close()
         if ocr_tmp_pdf:
             shutil.rmtree(os.path.dirname(ocr_tmp_pdf), ignore_errors=True)

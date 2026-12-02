@@ -11,9 +11,9 @@ from typing import Callable, List, Optional, Set
 from pdfmd.models import Block, DocumentMetadata, Line, Options, PageText, Span
 
 # Marcadores de viñeta habituales en PDFs que no son sintaxis Markdown válida
-# Marcadores de viñeta habituales en PDFs que no son sintaxis Markdown válida
 BULLET_CHARS = "•▪▫◦‣·∙●○–—"
 _RE_BULLET = re.compile(r"^([" + BULLET_CHARS + r"\-\*])\s*")
+_RE_DOUBLE_DASH_BULLET = re.compile(r"^[ \t]*-[ \t]*-(?:[ \t]+(?=\w)|(?=[A-ZÁÉÍÓÚÜÑ]))")
 
 # Numeración de página aislada: "12", "- 12 -", "Página 3 de 40", "Page 3/40"
 _RE_PAGE_NUMBER = re.compile(
@@ -156,6 +156,19 @@ def is_quote_block(text: str) -> bool:
 
 def normalize_bullet(line: Line) -> None:
     """Reescribe viñetas tipográficas (•, ▪, –, -) como guiones Markdown con espacio."""
+    # En documentos administrativos, el marcador «--» puede ocupar varios spans.
+    double_dash = _RE_DOUBLE_DASH_BULLET.match(line.text())
+    if double_dash:
+        remaining = double_dash.end()
+        for span in line.spans:
+            consumed = min(remaining, len(span.text))
+            span.text = span.text[consumed:]
+            remaining -= consumed
+            if not remaining:
+                break
+        line.spans.insert(0, Span(text="- "))
+        return
+
     for span in line.spans:
         if not span.text.strip():
             continue
@@ -177,6 +190,13 @@ def merge_list_blocks(blocks: List[Block]) -> List[Block]:
         if (merged and block.block_type == "text" and merged[-1].block_type == "text"
                 and _all_lines_are_list_items(block) and _all_lines_are_list_items(merged[-1])):
             merged[-1].lines.extend(block.lines)
+            if merged[-1].bbox and block.bbox and any(merged[-1].bbox) and any(block.bbox):
+                merged[-1].bbox = (
+                    min(merged[-1].bbox[0], block.bbox[0]),
+                    min(merged[-1].bbox[1], block.bbox[1]),
+                    max(merged[-1].bbox[2], block.bbox[2]),
+                    max(merged[-1].bbox[3], block.bbox[3]),
+                )
             continue
         merged.append(block)
     return merged
@@ -187,7 +207,8 @@ def merge_heading_blocks(blocks: List[Block]) -> List[Block]:
     merged: List[Block] = []
     for b in blocks:
         if (merged and b.block_type == "heading" and merged[-1].block_type == "heading"
-                and b.heading_level == merged[-1].heading_level):
+                and b.heading_level == merged[-1].heading_level
+                and not (not any(merged[-1].bbox) and any(b.bbox))):
             prev = merged[-1]
             if prev.lines and b.lines:
                 prev.lines[-1].spans.append(Span(text=" "))
@@ -199,6 +220,11 @@ def merge_heading_blocks(blocks: List[Block]) -> List[Block]:
         else:
             merged.append(b)
     return merged
+
+
+def _line_is_all_bold(line: Line) -> bool:
+    non_empty = [s for s in line.spans if s.text.strip()]
+    return bool(non_empty) and all(s.bold for s in non_empty)
 
 
 def merge_broken_sentence_blocks(blocks: List[Block], options: Options) -> List[Block]:
@@ -217,11 +243,35 @@ def merge_broken_sentence_blocks(blocks: List[Block], options: Options) -> List[
                 and prev.lines and b.lines):
             prev_txt = prev.text().rstrip()
             next_txt = b.text().lstrip()
+            # Un subtítulo/rótulo aislado en negrita no es una frase rota del párrafo siguiente
+            if (len(prev.lines) == 1 and _line_is_all_bold(prev.lines[0])
+                    and not _line_is_all_bold(b.lines[0])):
+                merged.append(b)
+                continue
             if (prev_txt and not prev_txt.endswith((".", "!", "?", ":", ";", "---", "…"))
                     and not is_list_item(next_txt)
-                    and not is_quote_block(next_txt)):
-                dy = b.bbox[1] - prev.bbox[3] if (b.bbox and prev.bbox) else 0
-                if dy < 120.0:  # Dentro del flujo de la página
+                    and not is_quote_block(next_txt)
+                    and not re.fullmatch(r"https?://\S+", next_txt)):
+                prev_y1 = prev.lines[-1].bbox[3] if any(prev.lines[-1].bbox) else prev.bbox[3]
+                next_y0 = b.lines[0].bbox[1] if any(b.lines[0].bbox) else b.bbox[1]
+                dy = next_y0 - prev_y1
+                line_size = max(prev.lines[-1].avg_size, b.lines[0].avg_size)
+                # Si el bloque previo tiene varias líneas, su última línea es claramente corta
+                # y el hueco vertical supera al interlineado normal, es un cambio de párrafo real.
+                es_cambio_parrafo = False
+                if len(prev.lines) >= 2 and any(prev.bbox) and any(prev.lines[-1].bbox):
+                    block_w = prev.bbox[2] - prev.bbox[0]
+                    last_w = prev.lines[-1].bbox[2] - prev.lines[-1].bbox[0]
+                    gaps = [
+                        prev.lines[k + 1].bbox[1] - prev.lines[k].bbox[3]
+                        for k in range(len(prev.lines) - 1)
+                        if any(prev.lines[k].bbox) and any(prev.lines[k + 1].bbox)
+                    ]
+                    if gaps and block_w > 0 and last_w < block_w * 0.72:
+                        avg_gap = sum(gaps) / len(gaps)
+                        if dy > avg_gap + 0.35 * line_size and next_txt[:1].isupper():
+                            es_cambio_parrafo = True
+                if not es_cambio_parrafo and -2.0 <= dy <= 1.5 * line_size:
                     prev.lines.extend(b.lines)
                     prev.lines = unir_palabras_partidas(prev.lines, options)
                     if prev.bbox and b.bbox:
@@ -236,10 +286,15 @@ def merge_broken_sentence_blocks(blocks: List[Block], options: Options) -> List[
     return merged
 
 
+_RE_HEADING_BULLET = re.compile(r"^(?:[" + BULLET_CHARS + r"]\s*|[\-\*]\s+)")
+
+
 def _classify_heading(line: Line, body_size: float, options: Options) -> int:
     """Devuelve el nivel de encabezado (1-3) o 0 si la línea no es un título."""
     text = line.text().strip()
     if not text or sum(1 for c in text if c.isalpha()) < 2:
+        return 0
+    if _RE_DOUBLE_DASH_BULLET.match(text) or _RE_HEADING_BULLET.match(text):
         return 0
     line_size = line.avg_size
 
@@ -250,7 +305,9 @@ def _classify_heading(line: Line, body_size: float, options: Options) -> int:
             return 2
         return 3
 
-    if options.caps_to_headings and text.isupper() and 4 <= len(text) < 100:
+    if (options.caps_to_headings and line_size >= body_size * 0.95
+            and text.isupper() and 4 <= len(text) < 100
+            and not text.endswith(".")):
         if not any(c.isdigit() for c in text[:2]):
             return 2 if line.is_bold else 3
 
@@ -415,41 +472,55 @@ def unir_palabras_partidas(lines: List[Line], options: Options) -> List[Line]:
     return salida
 
 
+def _merge_bboxes(a, b):
+    if not any(a):
+        return b
+    if not any(b):
+        return a
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
 def _defragment(lines: List[Line], options: Options) -> List[Line]:
     """Une líneas huérfanas cortas respetando listas, tablas y guiones de corte."""
     fused_lines: List[Line] = []
     acc_text = ""
     acc_spans: List[Span] = []
+    acc_bbox = (0.0, 0.0, 0.0, 0.0)
 
     for l in lines:
         l_text = l.text().strip()
         if not acc_text:
             acc_text = l_text
             acc_spans = list(l.spans)
+            acc_bbox = l.bbox
             continue
 
         # Nunca fusionar filas con aspecto tabular: destruiría las columnas
         if looks_tabular(acc_text) or looks_tabular(l_text):
-            fused_lines.append(Line(spans=acc_spans))
+            fused_lines.append(Line(spans=acc_spans, bbox=acc_bbox))
             acc_text = l_text
             acc_spans = list(l.spans)
+            acc_bbox = l.bbox
         # Hifenación rota al final de línea
         elif acc_text.endswith("-") and len(acc_text) > 1 and acc_text[-2].isalpha():
             acc_text = acc_text[:-1] + l_text
             acc_spans.extend(l.spans)
+            acc_bbox = _merge_bboxes(acc_bbox, l.bbox)
         elif len(acc_text) < options.orphan_max_len and not is_list_item(l_text):
             acc_text += " " + l_text
             # Un separador propio evita tocar el primer span, que puede llevar
             # el enlace o la negrita de la linea siguiente.
             acc_spans.append(Span(text=" "))
             acc_spans.extend(l.spans)
+            acc_bbox = _merge_bboxes(acc_bbox, l.bbox)
         else:
-            fused_lines.append(Line(spans=acc_spans))
+            fused_lines.append(Line(spans=acc_spans, bbox=acc_bbox))
             acc_text = l_text
             acc_spans = list(l.spans)
+            acc_bbox = l.bbox
 
     if acc_spans:
-        fused_lines.append(Line(spans=acc_spans))
+        fused_lines.append(Line(spans=acc_spans, bbox=acc_bbox))
     return fused_lines
 
 
@@ -521,17 +592,16 @@ def unir_cortes_entre_bloques(pages: List[PageText], options: Options) -> None:
 
 def reordenar_bloques_multicolumna(page: PageText) -> List[Block]:
     """
-    Detecta si una página presenta maquetación en múltiples columnas (habitual en papers
-    académicos y artículos científicos) y reordena los bloques para respetar el orden natural
-    de lectura: primero la columna izquierda completa de arriba a abajo, luego la derecha,
-    respetando los elementos de ancho completo (títulos, resúmenes o figuras que cruzan la página).
+    Ordena los bloques por posición. Si hay columnas, lee la izquierda antes de la
+    derecha dentro de cada franja delimitada por elementos de ancho completo.
     """
+    bloques_ordenados_y = sorted(page.blocks, key=lambda blk: (blk.bbox[1], blk.bbox[0]))
     if len(page.blocks) < 3:
-        return page.blocks
+        return bloques_ordenados_y
 
     page_w = page.width or (max(b.bbox[2] for b in page.blocks) if page.blocks else 600.0)
     if page_w <= 0:
-        return page.blocks
+        return bloques_ordenados_y
 
     mitad = page_w * 0.5
     umbral_ancho_completo = page_w * 0.60
@@ -551,7 +621,7 @@ def reordenar_bloques_multicolumna(page: PageText) -> List[Block]:
 
     # Si no hay bloques en ambas columnas, no es una maquetación multi-columna
     if not col_izq or not col_der:
-        return page.blocks
+        return bloques_ordenados_y
 
     # Comprobar si hay solapamiento vertical real entre bloques de la izquierda y la derecha
     hay_solapamiento = False
@@ -566,11 +636,9 @@ def reordenar_bloques_multicolumna(page: PageText) -> List[Block]:
             break
 
     if not hay_solapamiento:
-        return page.blocks
+        return bloques_ordenados_y
 
     # Dividir los bloques en franjas verticales delimitadas por bloques divisores (ancho completo)
-    bloques_ordenados_y = sorted(page.blocks, key=lambda blk: (blk.bbox[1], blk.bbox[0]))
-
     franjas = []
     franja_actual = []
 
@@ -635,7 +703,7 @@ def transform_pages(
             page.blocks = reordenar_bloques_multicolumna(page)
         new_blocks = []
         for block in page.blocks:
-            if block.block_type == "table":
+            if block.block_type in ("table", "heading"):
                 new_blocks.append(block)
                 continue
 
@@ -694,46 +762,73 @@ def transform_pages(
                 ))
                 continue
 
-            # 3. Analizar si la primera línea del bloque es un encabezado
-            first_line = filtered_lines[0]
-            heading_level = _classify_heading(first_line, body_size, options)
-            body_lines = filtered_lines[1:]
-
-            if heading_level:
-                # Un título seguido de cuerpo en el mismo bloque se separa en dos bloques
-                if body_lines and _classify_heading(body_lines[0], body_size, options) == heading_level:
-                    heading_level = 0
-                else:
+            # Un bloque del PDF puede agrupar una firma/cintillo pequeño, un titular partido y prosa.
+            def _emit_text_lines(text_lines: List[Line]) -> None:
+                if not text_lines:
+                    return
+                if options.normalize_lists:
+                    for l in text_lines:
+                        normalize_bullet(l)
+                text_lines = unir_palabras_partidas(text_lines, options)
+                if options.defragment_short:
+                    text_lines = _defragment(text_lines, options)
+                if text_lines:
+                    boxes = [l.bbox for l in text_lines if any(l.bbox)]
+                    if boxes:
+                        tbbox = (
+                            min(x[0] for x in boxes),
+                            min(x[1] for x in boxes),
+                            max(x[2] for x in boxes),
+                            max(x[3] for x in boxes),
+                        )
+                    else:
+                        tbbox = block.bbox
                     new_blocks.append(Block(
-                        lines=[first_line],
-                        block_type="heading",
-                        heading_level=heading_level,
-                        bbox=block.bbox,
+                        lines=text_lines,
+                        block_type="text",
+                        bbox=tbbox,
                         page_num=page.page_num
                     ))
-                    filtered_lines = body_lines
-                    if not filtered_lines:
-                        continue
 
-            # 4. Normalización de viñetas tipográficas a sintaxis Markdown
-            if options.normalize_lists:
-                for l in filtered_lines:
-                    normalize_bullet(l)
+            pending_text: List[Line] = []
+            idx_l = 0
+            while idx_l < len(filtered_lines):
+                cand = filtered_lines[idx_l]
+                heading_level = _classify_heading(cand, body_size, options)
+                # En mitad de un bloque, solo promovemos a encabezado si destaca por tamaño de fuente
+                # (evita partir párrafos por líneas breves en mayúsculas; sí separa cintillo + titular).
+                if heading_level and (idx_l == 0 or cand.avg_size >= body_size * options.heading_size_ratio):
+                    _emit_text_lines(pending_text)
+                    pending_text = []
+                    end = idx_l + 1
+                    spans = list(cand.spans)
+                    while end < len(filtered_lines):
+                        continuation = filtered_lines[end]
+                        if (_classify_heading(continuation, body_size, options) != heading_level
+                                or abs(continuation.avg_size - cand.avg_size) > 1):
+                            break
+                        spans.append(Span(text=" ", size=cand.avg_size))
+                        spans.extend(continuation.spans)
+                        end += 1
+                    hboxes = [filtered_lines[k].bbox for k in range(idx_l, end) if any(filtered_lines[k].bbox)]
+                    hbbox = (
+                        (min(x[0] for x in hboxes), min(x[1] for x in hboxes),
+                         max(x[2] for x in hboxes), max(x[3] for x in hboxes))
+                        if hboxes else block.bbox
+                    )
+                    new_blocks.append(Block(
+                        lines=[Line(spans=spans, bbox=cand.bbox)],
+                        block_type="heading",
+                        heading_level=heading_level,
+                        bbox=hbbox,
+                        page_num=page.page_num
+                    ))
+                    idx_l = end
+                else:
+                    pending_text.append(cand)
+                    idx_l += 1
 
-            # 5. Recomposición de palabras partidas por el guión de fin de línea.
-            #    Va antes de defragmentar: después las líneas ya no existen como tales.
-            filtered_lines = unir_palabras_partidas(filtered_lines, options)
-
-            # 6. Texto normal con defragmentación de líneas huérfanas
-            if options.defragment_short:
-                filtered_lines = _defragment(filtered_lines, options)
-
-            new_blocks.append(Block(
-                lines=filtered_lines,
-                block_type="text",
-                bbox=block.bbox,
-                page_num=page.page_num
-            ))
+            _emit_text_lines(pending_text)
 
         blks = merge_list_blocks(new_blocks) if options.normalize_lists else new_blocks
         blks = merge_heading_blocks(blks)
@@ -747,7 +842,7 @@ def transform_pages(
 
     # Queda constancia en el frontmatter de que se ha borrado del cuerpo
     if suprimidas and metadata is not None:
-        metadata.lineas_suprimidas = sorted(suprimidas)
+        metadata.lineas_suprimidas = sorted(set(metadata.lineas_suprimidas) | suprimidas)
 
     # Ningun titulo real se repite en el 30 % de las paginas (o >= 3 paginas): si ocurre, es cabecera
     if len(pages) >= 3:
@@ -859,12 +954,13 @@ def aplicar_outline_pdf(pages: List[PageText], outline: List) -> int:
     return aplicados
 
 
-# Terminos propios de la pagina de creditos / copyright de un libro o informe
-_TERMINOS_CREDITOS = (
-    "isbn", "deposito legal", "depósito legal", "d.l.", "©", "copyright",
-    "todos los derechos reservados", "reservados todos los derechos",
-    "primera edicion", "primera edición", "edita:", "editorial",
-    "impreso en", "printed in", "all rights reserved", "maquetacion", "maquetación",
+# En una página de créditos el rótulo encabeza un bloque propio. Un ISBN
+# citado al final de un párrafo no convierte ese párrafo en la portada.
+_ROTULO_CREDITOS = re.compile(
+    r"^(?:isbn\b|dep[oó]sito legal\b|d\.\s*l\.|©|copyright\b|"
+    r"todos los derechos reservados\b|reservados todos los derechos\b|"
+    r"primera edici[oó]n\b|edita\s*:|editorial\s*:|impreso en\b|printed in\b|"
+    r"all rights reserved\b|maquetaci[oó]n\s*:)", re.I
 )
 
 # Solo se examina el arranque del documento: la portada nunca esta a mitad de libro
@@ -884,27 +980,21 @@ def marcar_fin_de_portada(pages: List[PageText], options: Options,
         return pages
 
     limite = min(_MAX_PAGINAS_PORTADA, len(pages) - 1)
-    ultima_con_creditos = -1
-
-    for idx in range(limite):
-        texto = " ".join(b.text() for b in pages[idx].blocks).lower()
-        if any(t in texto for t in _TERMINOS_CREDITOS):
-            ultima_con_creditos = idx
-
-    if ultima_con_creditos < 0:
-        return pages
-
-    # La primera pagina posterior con cuerpo sustancial es el comienzo real
-    for idx in range(ultima_con_creditos + 1, len(pages)):
-        pagina = pages[idx]
-        texto = " ".join(b.text() for b in pagina.blocks).strip()
-        if any(t in texto.lower() for t in _TERMINOS_CREDITOS):
-            continue
+    hay_creditos = False
+    for idx, pagina in enumerate(pages):
+        textos = [b.text().strip() for b in pagina.blocks]
+        tiene_creditos = any(_ROTULO_CREDITOS.match(t) for t in textos)
+        cuerpo = sum(len(t) for t in textos if not _ROTULO_CREDITOS.match(t))
         tiene_titulo = any(b.block_type == "heading" for b in pagina.blocks)
-        if len(texto) >= 400 or (tiene_titulo and len(texto) >= 200):
-            pagina.fin_de_portada = True
-            if log_cb:
-                log_cb(f"Fin de portada detectado: el cuerpo empieza en la página {pagina.page_num}")
-            return pages
+        if cuerpo >= 400 or (tiene_titulo and cuerpo >= 200 and not tiene_creditos):
+            if hay_creditos:
+                pagina.fin_de_portada = True
+                if log_cb:
+                    log_cb(f"Fin de portada detectado: el cuerpo empieza en la página {pagina.page_num}")
+            break
+        if idx < limite and tiene_creditos:
+            hay_creditos = True
+        if idx >= limite and not hay_creditos:
+            break
 
     return pages
